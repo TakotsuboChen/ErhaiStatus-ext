@@ -835,9 +835,10 @@ static void appendSmoothCurve(CGContextRef ctx, const CGPoint pts[kErhaiSparklin
         CGFloat x = kInset + ([_indented containsIndex:i] ? 12.0 : 0.0);
         CGFloat available = width - kInset - x;
         BOOL heading = _values[i].stringValue.length == 0;
-        CGFloat keyW = MIN(labelWidth(_keys[i], _keys[i].stringValue), heading ? available - 2.0 : _maxKeyWidth);
+        CGFloat keyW = MIN(labelWidth(_keys[i], _keys[i].stringValue), heading ? available : _maxKeyWidth);
         _keys[i].frame = NSMakeRect(x, y, keyW, 14.0);
-        _values[i].frame = NSMakeRect(x + keyW + 2.0, y, available - keyW - 2.0, 14.0);
+        // The labels' own margins keep the texts apart.
+        _values[i].frame = NSMakeRect(x + keyW, y, available - keyW, 14.0);
         y += kRowPitch;
     }
     _line.frame = NSMakeRect(kInset, 0, width - 2.0 * kInset, 1.0);
