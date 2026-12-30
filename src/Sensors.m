@@ -5,6 +5,8 @@
 #include <IOKit/storage/IOStorageDeviceCharacteristics.h>
 #include <IOKit/storage/IOStorageProtocolCharacteristics.h>
 #include <IOKit/storage/nvme/NVMeSMARTLibExternal.h>
+#include <sys/mount.h>
+#include <sys/param.h>
 
 // IOKit exports these but no public header declares them.
 typedef struct CF_BRIDGED_TYPE(id) __IOHIDEventSystemClient *IOHIDEventSystemClientRef;
@@ -238,6 +240,56 @@ static NSString *memberOf(io_service_t drive, NSString *key, NSString *member) {
     return [dict isKindOfClass:[NSDictionary class]] ? ErhaiRegString(dict[member]) : nil;
 }
 
+// The drive below a volume's disk, through the partition and the APFS container; 0 when there is none.
+static uint64_t driveOfDisk(const char *bsdName) {
+    io_registry_entry_t entry = IOServiceGetMatchingService(kIOMainPortDefault,
+                                                            IOBSDNameMatching(kIOMainPortDefault, 0, bsdName));
+    while (entry && !IOObjectConformsTo(entry, "IOBlockStorageDevice")) {
+        io_registry_entry_t parent = 0;
+        kern_return_t kr = IORegistryEntryGetParentEntry(entry, kIOServicePlane, &parent);
+        IOObjectRelease(entry);
+        entry = kr == KERN_SUCCESS ? parent : 0;
+    }
+    uint64_t identifier = 0;
+    if (entry) {
+        IORegistryEntryGetRegistryEntryID(entry, &identifier);
+        IOObjectRelease(entry);
+    }
+    return identifier;
+}
+
+static void readSpace(ErhaiDrives *drives) {
+    int count = getfsstat(NULL, 0, MNT_NOWAIT);
+    if (count <= 0) return;
+    NSMutableData *buffer = [NSMutableData dataWithLength:(NSUInteger)count * sizeof(struct statfs)];
+    struct statfs *mounts = buffer.mutableBytes;
+    count = getfsstat(mounts, (int)buffer.length, MNT_NOWAIT);
+    NSMutableSet<NSString *> *counted = [NSMutableSet set];
+    for (int i = 0; i < count; ++i) {
+        const char *device = mounts[i].f_mntfromname;
+        if ((mounts[i].f_flags & MNT_DONTBROWSE) || strncmp(device, "/dev/disk", 9) != 0) continue;
+        const char *disk = device + 5;
+        // The volumes of an APFS container share its space, and each reports all of it.
+        NSString *pool = @(disk);
+        if (strcmp(mounts[i].f_fstypename, "apfs") == 0) {
+            pool = [NSString stringWithFormat:@"disk%d", atoi(disk + 4)];
+        }
+        uint64_t identifier = driveOfDisk(disk);
+        for (unsigned d = 0; identifier && d < drives->count; ++d) {
+            ErhaiDrive *drive = &drives->items[d];
+            if (drive->entryID != identifier) continue;
+            if (strcmp(mounts[i].f_mntonname, "/") == 0) drive->startup = YES;
+            struct statfs fs;
+            if ([counted containsObject:pool] || statfs(mounts[i].f_mntonname, &fs) != 0) break;
+            [counted addObject:pool];
+            uint64_t total = (uint64_t)fs.f_blocks * fs.f_bsize, available = (uint64_t)fs.f_bavail * fs.f_bsize;
+            drive->totalBytes += total;
+            drive->usedBytes += total > available ? total - available : 0;
+            break;
+        }
+    }
+}
+
 ErhaiDrives ErhaiReadDrives(void) {
     ErhaiDrives out = {0};
     NSDictionary *match = @{ @kIOProviderClassKey: @"IOBlockStorageDevice",
@@ -250,6 +302,7 @@ ErhaiDrives ErhaiReadDrives(void) {
     while ((drive = IOIteratorNext(drives))) {
         ErhaiDrive item = {0};
         if (out.count < kErhaiMaxDrives && readSMART(drive, &item)) {
+            IORegistryEntryGetRegistryEntryID(drive, &item.entryID);
             NSString *model = memberOf(drive, @kIOPropertyDeviceCharacteristicsKey, @kIOPropertyProductNameKey);
             model = [model stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
             strlcpy(item.name, model.length > 0 ? model.UTF8String : "SSD", sizeof(item.name));
@@ -263,5 +316,6 @@ ErhaiDrives ErhaiReadDrives(void) {
         IOObjectRelease(drive);
     }
     IOObjectRelease(drives);
+    if (out.count > 0) readSpace(&out);
     return out;
 }

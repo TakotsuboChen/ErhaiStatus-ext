@@ -60,10 +60,12 @@ static void feed(ErhaiStatusPopoverController *c, double totalGiB, double swapGi
                                                              { "ZOWIE XL LCD", 3840, 2160, 144 } },
                             .brightnessValid = YES, .brightnessPct = 100,
                             .storageValid = YES, .storageTotalBytes = 1907 * gib, .storageUsedBytes = 1000 * gib,
-                            .drives = { .count = 4, .items = { { "APPLE SSD AP0256Z", 44, 100 },
-                                                                    { "SAMSUNG MZVL2512HCJQ-00BL2", 105, 92 },
-                                                                    { "Samsung SSD 990 PRO 4TB", 105, 100 },
-                                                                    { "SSD", 105, 0 } } },
+                            .drives = { .count = 4, .items = {
+                                { .name = "APPLE SSD AP0256Z", .celsius = 44, .healthPct = 100 },
+                                { .name = "SAMSUNG MZVL2512HCJQ-00BL2", .celsius = 105, .healthPct = 92,
+                                  .usedBytes = 7999 * gib, .totalBytes = 7999 * gib },
+                                { .name = "Samsung SSD 990 PRO with Heatsink 4TB", .celsius = 105, .healthPct = 100 },
+                                { .name = "SSD", .celsius = 105 } } },
                             .fanCount = 4, .fanRpm = { 4900, 4900, 4900, 4900 },
                             .uptimeSeconds = 99 * 86400 + 23 * 3600 };
     d.clusters[0] = (ErhaiClusterInfo){ .cores = 2, .freqValid = YES, .mhz = 4320, .limitMhz = 4320 };
@@ -117,13 +119,11 @@ static void testNothingTruncated(ErhaiProfile *profile) {
 }
 
 // A Mac without a profile: the CPU temperature follows the system share, not the frequencies, and nothing in the card
-// may be cut off with two digits in both shares; each drive has a row under its name.
+// may be cut off with two digits in both shares.
 static void testMacTemperatures(ErhaiProfile *profile) {
     const double history[kErhaiSparklineCap] = { 10, 20 };
     ErhaiCpuSample cpu = { .valid = YES, .totalPercent = 100, .userPercent = 78, .systemPercent = 22 };
     ErhaiPanelDetails d = { .available = ErhaiAvailableCpuTemp, .clusterCount = 3, .cpuTempValid = YES, .cpuTempC = 105,
-                            .drives = { .count = 2, .items = { { "APPLE SSD AP0256Z", 44, 92 },
-                                                               { "Samsung SSD 990 PRO with Heatsink 4TB", 105, 100 } } },
                             .fanCount = 2, .fanRpm = { 0, 1000 } };
     for (int expanded = 0; expanded < 2; ++expanded) {
         ErhaiStatusPopoverController *c = panel(profile, expanded);
@@ -133,19 +133,41 @@ static void testMacTemperatures(ErhaiProfile *profile) {
         assert([((NSTextField *)[c valueForKey:@"cpuFreqLabel"]).stringValue containsString:@"105°C"]);
         assert(truncated([c valueForKey:@"cpuCard"]) == 0);
         assert([((NSTextField *)[c valueForKey:@"hwFanRow"]).stringValue isEqualToString:@"0 · 1000 RPM"]);
-        unsigned named = 0;
+    }
+}
+
+// A drive is a heading with its space, health and temperature indented under it. The Storage row of the startup volume
+// goes only when that drive's own rows show its space; a drive without a mounted volume has no space.
+static void testDrives(ErhaiProfile *profile) {
+    const double history[kErhaiSparklineCap] = { 0 };
+    ErhaiStatusPopoverController *c = panel(profile, YES);
+    NSString *storage = NSLocalizedString(@"panel.hw.kv.storage", nil), *health = NSLocalizedString(@"panel.hw.kv.health", nil);
+    NSString *temperature = NSLocalizedString(@"panel.hw.kv.temperature", nil);
+    ErhaiPanelDetails d = { .storageValid = YES, .storageTotalBytes = 245000000000, .storageUsedBytes = 161000000000,
+                            .drives = { .count = 2, .items = {
+                                { "APPLE SSD AP0256Z", 44, 100, 161000000000, 245000000000, YES, 1 },
+                                { "SAMSUNG MZVL2512HCJQ-00BL2", 46, 92, 0, 0, NO, 2 } } } };
+    NSArray *apple = @[@"APPLE SSD AP0256Z", @"", storage, @"161 / 245 GB", health, @"100%", temperature, @"44°C"];
+    NSArray *samsung = @[@"SAMSUNG MZVL2512HCJQ-00BL2", @"", health, @"92%", temperature, @"46°C"];
+    NSArray *alone = @[storage, @"161 / 245 GB"];
+    for (int startup = 1; startup >= 0; --startup) {
+        d.drives.items[0].startup = startup;
+        [c updateWithCpu:(ErhaiCpuSample){0} cpuSparkline:history cpuCount:2 memory:(ErhaiMemSample){0} details:d
+                 network:(ErhaiNetSample){0} rxSparkline:history txSparkline:history netCount:2
+                   power:(ErhaiPowerSample){0} thermalState:NSProcessInfoThermalStateNominal];
+        NSMutableArray<NSString *> *texts = [NSMutableArray array];
+        CGFloat heading = 0;
         for (NSTextField *label in ((NSView *)[c valueForKey:@"hwDetail"]).subviews) {
             if (![label isKindOfClass:[NSTextField class]] || label.hidden) continue;
-            assert(label.stringValue.length > 0);
-            named += [label.stringValue isEqualToString:@"APPLE SSD AP0256Z"];
-            named += [label.stringValue hasSuffix:@" 92% · 44°C"];
-            // A name too long for the row is cut, its value is not.
-            if (![label.stringValue hasSuffix:@" 100% · 105°C"]) continue;
-            CGFloat need = [label.cell cellSizeForBounds:NSMakeRect(0, 0, CGFLOAT_MAX, 20)].width;
-            assert(!expanded || need <= NSWidth(label.frame) + 0.5);   // the closed panel does not lay the card out
-            ++named;
+            [texts addObject:label.stringValue];
+            if ([label.stringValue isEqualToString:@"APPLE SSD AP0256Z"]) heading = NSMinX(label.frame);
+            if ([label.stringValue isEqualToString:health]) assert(NSMinX(label.frame) > heading);
         }
-        assert(named == 3);
+        NSArray *expected = [startup ? @[] : alone arrayByAddingObjectsFromArray:[apple arrayByAddingObjectsFromArray:samsung]];
+        NSUInteger at = [texts indexOfObject:expected[0]];
+        assert(at != NSNotFound && at + expected.count <= texts.count);
+        assert([[texts subarrayWithRange:NSMakeRange(at, expected.count)] isEqual:expected]);
+        assert([texts containsObject:storage] && truncated([c valueForKey:@"hwCard"]) == 0);
     }
 }
 
@@ -458,6 +480,7 @@ int main(void) {
 
         testNothingTruncated(profile);
         testMacTemperatures(profile);
+        testDrives(profile);
         testDisplays(profile);
         testLayout(profile);
         testLevels(profile);

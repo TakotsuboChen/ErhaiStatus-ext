@@ -11,6 +11,11 @@ typedef struct {
     double celsius;
     // 100 less the share of its rated life that the drive says is used.
     double healthPct;
+    // Of its mounted volumes that the Finder shows; a total of 0 when there are none.
+    uint64_t usedBytes;
+    uint64_t totalBytes;
+    BOOL startup;        // holds the system that runs
+    uint64_t entryID;    // of the drive in the IORegistry
 } ErhaiDrive;
 
 // The internal drives first.
@@ -30,7 +35,7 @@ typedef struct {
 - (unsigned)readFans:(double *)rpm;
 @end
 
-// Reads the SMART data of every NVMe drive, those in Thunderbolt and USB4 enclosures included. Drives behind a USB
+// Reads the SMART data and the space of every NVMe drive, those in Thunderbolt and USB4 enclosures included. Drives behind a USB
 // bridge have no SMART interface in macOS and are left out.
 ErhaiDrives ErhaiReadDrives(void);
 
