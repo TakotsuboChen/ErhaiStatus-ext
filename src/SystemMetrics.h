@@ -3,6 +3,7 @@
 // the details the panel shows, from the system or from the device profile's sources.
 #import <Foundation/Foundation.h>
 #import "Profile.h"
+#import "Sensors.h"
 
 typedef struct {
     BOOL valid;
@@ -104,6 +105,7 @@ typedef struct {
     BOOL storageValid;
     uint64_t storageTotalBytes;
     uint64_t storageUsedBytes;
+    ErhaiDriveTemps driveTemps;
 
     uint64_t uptimeSeconds;
 } ErhaiPanelDetails;

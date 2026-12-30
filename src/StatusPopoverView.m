@@ -1082,6 +1082,8 @@ static const ErhaiFlagBox kPanelBoxes[] = {
     NSTextField *_hwGpuRow;
     NSTextField *_hwDisplayRow;
     NSTextField *_hwStorageRow;
+    NSTextField *_hwInternalSSDRow;
+    NSTextField *_hwExternalSSDRow;
     NSTextField *_hwUptimeRow;
     NSTextField *_hwSystemRow;
 
@@ -1384,6 +1386,8 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
     _hwGpuRow = [_hwDetail addRow:L(@"panel.hw.kv.gpu")];
     _hwDisplayRow = [_hwDetail addRow:L(@"panel.hw.kv.display")];
     _hwStorageRow = [_hwDetail addRow:L(@"panel.hw.kv.storage")];
+    _hwInternalSSDRow = [_hwDetail addRow:L(@"panel.hw.kv.internalSSD")];
+    _hwExternalSSDRow = [_hwDetail addRow:L(@"panel.hw.kv.externalSSD")];
     _hwUptimeRow = [_hwDetail addRow:L(@"panel.hw.kv.uptime")];
     _hwSystemRow = [_hwDetail addRow:L(@"panel.hw.kv.system")];
     NSMutableArray *system = [NSMutableArray array];
@@ -1958,7 +1962,9 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
     }
     NSMutableArray<NSString *> *footer = [NSMutableArray array];
     if (ghz.count) [footer addObject:[ErhaiJoin(ghz) stringByAppendingString:@" GHz"]];
-    else if (cpu.valid) [footer addObject:split];
+    // The whole split does not fit beside a temperature; the user share is then the rest of the total above it.
+    else if (cpu.valid) [footer addObject:details.cpuTempValid
+        ? [NSString stringWithFormat:L(@"panel.cpu.sys"), (int)llround(cpu.systemPercent)] : split];
     if (details.cpuTempValid) [footer addObject:ErhaiTemp(details.cpuTempC)];
     setText(_cpuFreqLabel, footer.count ? ErhaiJoin(footer) : @"--");
 
@@ -2150,6 +2156,13 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
     return reshape;
 }
 
+// Nil without a drive, which hides the row.
+static NSString *driveTemps(const double *celsius, unsigned count) {
+    NSMutableArray<NSString *> *temps = [NSMutableArray array];
+    for (unsigned i = 0; i < count; ++i) [temps addObject:ErhaiTemp(celsius[i])];
+    return temps.count ? ErhaiJoin(temps) : nil;
+}
+
 - (BOOL)refreshHardware:(ErhaiPanelDetails)details {
     NSString *gpu = nil;
     if (_model.gpuName || (_available & ErhaiAvailableGpuFreq)) {
@@ -2179,6 +2192,9 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
                                                                      ErhaiStorageGB(details.storageTotalBytes), @"GB")
                                                         : @"--"
                              ofRow:_hwStorageRow];
+    ErhaiDriveTemps drives = details.driveTemps;
+    reshape |= [_hwDetail setValue:driveTemps(drives.internalC, drives.internalCount) ofRow:_hwInternalSSDRow];
+    reshape |= [_hwDetail setValue:driveTemps(drives.externalC, drives.externalCount) ofRow:_hwExternalSSDRow];
     reshape |= [_hwDetail setValue:details.uptimeSeconds ? ErhaiDuration(details.uptimeSeconds) : @"--"
                              ofRow:_hwUptimeRow];
     return reshape;

@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: BSD-2-Clause-Patent
+#import "Sensors.h"
+#import "Registry.h"
+#include <IOKit/IOCFPlugIn.h>
+#include <IOKit/storage/IOStorageProtocolCharacteristics.h>
+#include <IOKit/storage/nvme/NVMeSMARTLibExternal.h>
+
+// IOKit exports these but no public header declares them.
+typedef struct CF_BRIDGED_TYPE(id) __IOHIDEventSystemClient *IOHIDEventSystemClientRef;
+typedef struct CF_BRIDGED_TYPE(id) __IOHIDServiceClient *IOHIDServiceClientRef;
+typedef struct CF_BRIDGED_TYPE(id) __IOHIDEvent *IOHIDEventRef;
+extern IOHIDEventSystemClientRef IOHIDEventSystemClientCreate(CFAllocatorRef allocator);
+extern int IOHIDEventSystemClientSetMatching(IOHIDEventSystemClientRef client, CFDictionaryRef matching);
+extern CFArrayRef IOHIDEventSystemClientCopyServices(IOHIDEventSystemClientRef client);
+extern CFTypeRef IOHIDServiceClientCopyProperty(IOHIDServiceClientRef service, CFStringRef key);
+extern IOHIDEventRef IOHIDServiceClientCopyEvent(IOHIDServiceClientRef service, int64_t type, int32_t options,
+                                                 int64_t timestamp);
+extern double IOHIDEventGetFloatValue(IOHIDEventRef event, int32_t field);
+
+enum {
+    kHIDPageAppleVendor = 0xff00,
+    kHIDUsageTemperatureSensor = 0x0005,
+    kHIDEventTypeTemperature = 15,
+    kHIDEventFieldTemperatureLevel = kHIDEventTypeTemperature << 16,
+};
+
+static BOOL plausible(double celsius) {
+    return celsius > 0.0 && celsius < 130.0;
+}
+
+// The mean of the plausible values: a sensor of a block that is powered off reads 0 or less.
+typedef struct {
+    double sum;
+    unsigned count;
+} ErhaiMean;
+
+static void addTo(ErhaiMean *mean, double celsius) {
+    if (!plausible(celsius)) return;
+    mean->sum += celsius;
+    ++mean->count;
+}
+
+static BOOL readMean(ErhaiMean mean, double *celsius) {
+    if (mean.count == 0) return NO;
+    *celsius = mean.sum / mean.count;
+    return YES;
+}
+
+#pragma mark - SMC
+
+// The request and the reply of the AppleSMC user client's one method.
+typedef struct {
+    uint32_t key;
+    uint8_t version[8];
+    uint8_t powerLimits[16];
+    uint32_t dataSize;
+    uint32_t dataType;
+    uint8_t dataAttributes;
+    uint8_t padding[3];
+    uint8_t result;
+    uint8_t status;
+    uint8_t command;
+    uint32_t index;
+    uint8_t bytes[32];
+} ErhaiSMCMessage;
+_Static_assert(sizeof(ErhaiSMCMessage) == 80, "the size AppleSMC takes");
+
+enum {
+    kSMCSelector = 2,
+    kSMCReadKey = 5,
+    kSMCKeyAtIndex = 8,
+    kSMCKeyInfo = 9,
+    kMaxSMCKeys = 64,
+};
+
+typedef struct {
+    unsigned count;
+    uint32_t keys[kMaxSMCKeys];
+} ErhaiSMCKeys;
+
+static BOOL callSMC(io_connect_t smc, uint8_t command, ErhaiSMCMessage *message) {
+    ErhaiSMCMessage reply = {0};
+    size_t size = sizeof(reply);
+    message->command = command;
+    if (IOConnectCallStructMethod(smc, kSMCSelector, message, sizeof(*message), &reply, &size) != KERN_SUCCESS ||
+        reply.result != 0) return NO;
+    *message = reply;
+    return YES;
+}
+
+static BOOL readSMCKey(io_connect_t smc, uint32_t key, uint32_t type, uint32_t size, void *value) {
+    ErhaiSMCMessage info = { .key = key };
+    if (!callSMC(smc, kSMCKeyInfo, &info) || info.dataType != type || info.dataSize != size) return NO;
+    ErhaiSMCMessage data = { .key = key, .dataSize = size };
+    if (!callSMC(smc, kSMCReadKey, &data)) return NO;
+    memcpy(value, data.bytes, size);
+    return YES;
+}
+
+static BOOL readSMCMean(io_connect_t smc, const ErhaiSMCKeys *keys, double *celsius) {
+    ErhaiMean mean = {0};
+    for (unsigned i = 0; i < keys->count; ++i) {
+        float value = 0;
+        if (readSMCKey(smc, keys->keys[i], 'flt ', sizeof(value), &value)) addTo(&mean, value);
+    }
+    return readMean(mean, celsius);
+}
+
+@implementation ErhaiChipSensors {
+    BOOL _lookedUp;
+    io_connect_t _smc;
+    ErhaiSMCKeys _cpuKeys;
+    ErhaiSMCKeys _gpuKeys;
+    id _hidClient;   // the services are usable only while their client lives
+    NSArray *_dieServices;
+}
+
+- (void)dealloc {
+    if (_smc) IOServiceClose(_smc);
+}
+
+// Tp and Tg mean other parts in an Intel Mac's SMC, so only Apple silicon is asked.
+- (void)findSMCKeys {
+#if defined(__arm64__)
+    io_service_t service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"));
+    if (!service) return;
+    kern_return_t kr = IOServiceOpen(service, mach_task_self(), 0, &_smc);
+    IOObjectRelease(service);
+    if (kr != KERN_SUCCESS) {
+        _smc = 0;
+        return;
+    }
+    uint32_t total = 0;
+    if (!readSMCKey(_smc, '#KEY', 'ui32', sizeof(total), &total)) return;
+    total = CFSwapInt32BigToHost(total);
+    for (uint32_t i = 0; i < total; ++i) {
+        ErhaiSMCMessage at = { .index = i };
+        if (!callSMC(_smc, kSMCKeyAtIndex, &at)) continue;
+        uint32_t prefix = at.key >> 16;
+        ErhaiSMCKeys *keys = prefix == 'Tp  ' >> 16 ? &_cpuKeys : prefix == 'Tg  ' >> 16 ? &_gpuKeys : NULL;
+        if (keys && keys->count < kMaxSMCKeys) keys->keys[keys->count++] = at.key;
+    }
+#endif
+}
+
+- (void)findDieServices {
+    IOHIDEventSystemClientRef client = IOHIDEventSystemClientCreate(kCFAllocatorDefault);
+    if (!client) return;
+    IOHIDEventSystemClientSetMatching(client, (__bridge CFDictionaryRef)@{
+        @"PrimaryUsagePage": @(kHIDPageAppleVendor), @"PrimaryUsage": @(kHIDUsageTemperatureSensor) });
+    _hidClient = CFBridgingRelease(client);
+    NSArray *all = CFBridgingRelease(IOHIDEventSystemClientCopyServices(client));
+    NSMutableArray *die = [NSMutableArray array];
+    for (id service in all) {
+        id name = CFBridgingRelease(IOHIDServiceClientCopyProperty((__bridge IOHIDServiceClientRef)service,
+                                                                   CFSTR("Product")));
+        if ([name isKindOfClass:[NSString class]] && [name hasPrefix:@"PMU tdie"]) [die addObject:service];
+    }
+    _dieServices = [die copy];
+}
+
+- (void)lookUp {
+    if (_lookedUp) return;
+    _lookedUp = YES;
+    [self findSMCKeys];
+    double celsius = 0.0;
+    if (!readSMCMean(_smc, &_cpuKeys, &celsius)) {
+        _cpuKeys.count = 0;
+        [self findDieServices];
+    }
+    if (!readSMCMean(_smc, &_gpuKeys, &celsius)) _gpuKeys.count = 0;
+}
+
+- (BOOL)hasCpu {
+    [self lookUp];
+    return _cpuKeys.count > 0 || _dieServices.count > 0;
+}
+
+- (BOOL)readCpu:(double *)celsius {
+    [self lookUp];
+    if (_cpuKeys.count > 0) return readSMCMean(_smc, &_cpuKeys, celsius);
+    ErhaiMean mean = {0};
+    for (id service in _dieServices) {
+        IOHIDEventRef event = IOHIDServiceClientCopyEvent((__bridge IOHIDServiceClientRef)service,
+                                                          kHIDEventTypeTemperature, 0, 0);
+        if (!event) continue;
+        addTo(&mean, IOHIDEventGetFloatValue(event, kHIDEventFieldTemperatureLevel));
+        CFRelease(event);
+    }
+    return readMean(mean, celsius);
+}
+
+- (BOOL)readGpu:(double *)celsius {
+    [self lookUp];
+    return readSMCMean(_smc, &_gpuKeys, celsius);
+}
+
+@end
+
+#pragma mark - Drives
+
+static BOOL readDriveTemp(io_service_t drive, double *celsius) {
+    IOCFPlugInInterface **plugin = NULL;
+    SInt32 score = 0;
+    if (IOCreatePlugInInterfaceForService(drive, kIONVMeSMARTUserClientTypeID, kIOCFPlugInInterfaceID, &plugin,
+                                          &score) != KERN_SUCCESS || !plugin) return NO;
+    BOOL ok = NO;
+    IONVMeSMARTInterface **smart = NULL;
+    if ((*plugin)->QueryInterface(plugin, CFUUIDGetUUIDBytes(kIONVMeSMARTInterfaceID), (LPVOID *)&smart) == S_OK && smart) {
+        NVMeSMARTData data = {0};
+        if ((*smart)->SMARTReadData(smart, &data) == kIOReturnSuccess) {
+            *celsius = (double)data.TEMPERATURE - 273.0;   // whole kelvins; 0 when the drive does not say
+            ok = plausible(*celsius);
+        }
+        (*smart)->Release(smart);
+    }
+    IODestroyPlugInInterface(plugin);
+    return ok;
+}
+
+ErhaiDriveTemps ErhaiReadDriveTemps(void) {
+    ErhaiDriveTemps out = {0};
+    NSDictionary *match = @{ @kIOProviderClassKey: @"IOBlockStorageDevice",
+                             @kIOPropertyMatchKey: @{ @"NVMe SMART Capable": @YES } };
+    io_iterator_t drives = 0;
+    if (IOServiceGetMatchingServices(kIOMainPortDefault, (CFDictionaryRef)CFBridgingRetain(match), &drives)
+        != KERN_SUCCESS) return out;
+    io_service_t drive;
+    while ((drive = IOIteratorNext(drives))) {
+        NSDictionary *protocol = ErhaiRegProperty(drive, @kIOPropertyProtocolCharacteristicsKey);
+        id location = [protocol isKindOfClass:[NSDictionary class]]
+            ? protocol[@kIOPropertyPhysicalInterconnectLocationKey] : nil;
+        BOOL external = [location isEqual:@kIOPropertyExternalKey];
+        unsigned *count = external ? &out.externalCount : &out.internalCount;
+        double celsius = 0.0;
+        if (*count < kErhaiMaxDrives && readDriveTemp(drive, &celsius)) {
+            (external ? out.externalC : out.internalC)[(*count)++] = celsius;
+        }
+        IOObjectRelease(drive);
+    }
+    IOObjectRelease(drives);
+    return out;
+}

@@ -16,7 +16,7 @@ done
 
 python3 "$root/tests/localization_test.py"
 
-"${c[@]}" -fobjc-arc "$root/tests/popover_test.m" "$root"/src/{StatusPopoverView,Controls,Prefs,Profile,Registry,SystemMetrics}.m \
+"${c[@]}" -fobjc-arc "$root/tests/popover_test.m" "$root"/src/{StatusPopoverView,Controls,Prefs,Profile,Registry,Sensors,SystemMetrics}.m \
     -framework AppKit -framework Foundation -framework CoreGraphics -framework QuartzCore -framework IOKit \
     -framework ApplicationServices -framework SystemConfiguration -o "$out/popover_test"
 cp -R "$root"/resources/*.lproj "$out/"

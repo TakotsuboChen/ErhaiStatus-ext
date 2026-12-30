@@ -127,6 +127,9 @@ static BOOL readLimit(ErhaiSource *source, double *value, NSUInteger index) {
     ErhaiSource *_clusterMaxFreq;
     ErhaiSource *_clusterLimitFreq;
     ErhaiSource *_cpuTemp;
+    ErhaiChipSensors *_chipSensors;   // for a temperature the profile has no source for
+    ErhaiDriveTemps _driveTemps;
+    uint64_t _driveTempsNs;
     ErhaiSource *_speedLimit;
     ErhaiSource *_gpuMaxFreq;
     ErhaiSource *_gpuLimitFreq;
@@ -175,6 +178,7 @@ static BOOL readLimit(ErhaiSource *source, double *value, NSUInteger index) {
     _gpuLimitFreq = [profile source:kErhaiSlotGpuLimitFreq];
     _gpuIrq = [profile source:kErhaiSlotGpuIrq];
     _gpuTemp = [profile source:kErhaiSlotGpuTemp];
+    _chipSensors = [[ErhaiChipSensors alloc] init];
     _skinTemp = [profile source:kErhaiSlotSkinTemp];
     _refreshRate = [profile source:kErhaiSlotRefreshRate];
     _brightness = [profile source:kErhaiSlotBrightness];
@@ -510,15 +514,27 @@ static BOOL readLimit(ErhaiSource *source, double *value, NSUInteger index) {
     CGDisplayModeRelease(mode);
 }
 
+// Drives warm slowly, and each reading is a command to the drive: at most one every 5 seconds.
+- (ErhaiDriveTemps)sampleDriveTemps {
+    uint64_t now = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
+    if (_driveTempsNs == 0 || now - _driveTempsNs >= 5 * NSEC_PER_SEC) {
+        _driveTemps = ErhaiReadDriveTemps();
+        _driveTempsNs = now;
+    }
+    return _driveTemps;
+}
+
 - (ErhaiPanelDetails)sampleDetails:(ErhaiDetail)what primaryInterface:(const char *)primaryIf {
     ErhaiPanelDetails out = {0};
     if ([_clusterFreq count]) out.available |= ErhaiAvailableClusterFreq;
-    if ([_cpuTemp count]) out.available |= ErhaiAvailableCpuTemp;
+    if (_cpuTemp ? [_cpuTemp count] > 0 : [_chipSensors hasCpu]) out.available |= ErhaiAvailableCpuTemp;
     if ([_speedLimit count]) out.available |= ErhaiAvailableSpeedLimit;
     if ([_gpuMaxFreq count]) out.available |= ErhaiAvailableGpuFreq;
 
     if (what & ErhaiDetailClusters) [self sampleClustersInto:&out];
-    if (what & ErhaiDetailCpuTemp) out.cpuTempValid = [_cpuTemp read:&out.cpuTempC];
+    if (what & ErhaiDetailCpuTemp) {
+        out.cpuTempValid = _cpuTemp ? [_cpuTemp read:&out.cpuTempC] : [_chipSensors readCpu:&out.cpuTempC];
+    }
     if (what & ErhaiDetailSpeedLimit) out.speedLimitValid = readLimit(_speedLimit, &out.speedLimitPct, 0);
 
     if (what & ErhaiDetailLoad) {
@@ -546,7 +562,7 @@ static BOOL readLimit(ErhaiSource *source, double *value, NSUInteger index) {
         if (!readLimit(_gpuLimitFreq, &out.gpuLimitMhz, 0)) out.gpuLimitMhz = 0.0;
         double irq = 0;
         out.gpuIrqActive = [_gpuIrq read:&irq] && irq != 0;
-        out.gpuTempValid = [_gpuTemp read:&out.gpuTempC];
+        out.gpuTempValid = _gpuTemp ? [_gpuTemp read:&out.gpuTempC] : [_chipSensors readGpu:&out.gpuTempC];
         out.skinTempValid = [_skinTemp read:&out.skinTempC];
 
         if (!_displayRead) [self readDisplay];
@@ -566,6 +582,7 @@ static BOOL readLimit(ErhaiSource *source, double *value, NSUInteger index) {
             out.storageTotalBytes = total;
             out.storageUsedBytes = total > avail ? total - avail : 0;
         }
+        out.driveTemps = [self sampleDriveTemps];
         time_t now = time(NULL);
         if (_bootTime > 0 && now > _bootTime) out.uptimeSeconds = (uint64_t)(now - _bootTime);
     }

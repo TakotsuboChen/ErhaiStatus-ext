@@ -6,6 +6,7 @@
 
 "panel.cpu.title" = "CPU";
 "panel.cpu.userSys" = "User %d%% · Sys %d%%";
+"panel.cpu.sys" = "Sys %d%%";
 "panel.cpu.kv.load" = "Load";
 "panel.cpu.kv.split" = "Split";
 
@@ -149,6 +150,8 @@
 "panel.hw.kv.gpu" = "GPU";
 "panel.hw.kv.display" = "Display";
 "panel.hw.kv.storage" = "Storage";
+"panel.hw.kv.internalSSD" = "Internal SSD";
+"panel.hw.kv.externalSSD" = "External SSD";
 "panel.hw.kv.uptime" = "Uptime";
 "panel.hw.kv.system" = "System";
 "panel.hw.val.brightness" = "Brightness %@";

@@ -58,6 +58,8 @@ static void feed(ErhaiStatusPopoverController *c, double totalGiB, double swapGi
                             .displayValid = YES, .displayWidthPx = 2800, .displayHeightPx = 2000,
                             .displayRefreshHz = 144, .brightnessValid = YES, .brightnessPct = 100,
                             .storageValid = YES, .storageTotalBytes = 1907 * gib, .storageUsedBytes = 1000 * gib,
+                            .driveTemps = { .internalCount = 1, .internalC = { 44 }, .externalCount = 4,
+                                            .externalC = { 46, 105, 105, 105 } },
                             .uptimeSeconds = 99 * 86400 + 23 * 3600 };
     d.clusters[0] = (ErhaiClusterInfo){ .cores = 2, .freqValid = YES, .mhz = 4320, .limitMhz = 4320 };
     d.clusters[1] = (ErhaiClusterInfo){ .cores = 6, .freqValid = YES, .mhz = 3532.8, .limitMhz = 3532.8 };
@@ -107,6 +109,26 @@ static void testNothingTruncated(ErhaiProfile *profile) {
         }
     }
     assert(failures == 0);
+}
+
+// A Mac without a profile: the CPU temperature follows the system share, not the frequencies, and must fit there; a
+// kind of drive that is absent has no row.
+static void testMacTemperatures(ErhaiProfile *profile) {
+    const double history[kErhaiSparklineCap] = { 10, 20 };
+    ErhaiCpuSample cpu = { .valid = YES, .totalPercent = 100, .userPercent = 78, .systemPercent = 22 };
+    ErhaiPanelDetails d = { .available = ErhaiAvailableCpuTemp, .clusterCount = 3, .cpuTempValid = YES, .cpuTempC = 105,
+                            .driveTemps = { .internalCount = 1, .internalC = { 44 } } };
+    for (int expanded = 0; expanded < 2; ++expanded) {
+        ErhaiStatusPopoverController *c = panel(profile, expanded);
+        [c updateWithCpu:cpu cpuSparkline:history cpuCount:2 memory:(ErhaiMemSample){0} details:d
+                 network:(ErhaiNetSample){0} rxSparkline:history txSparkline:history netCount:2
+                   power:(ErhaiPowerSample){0} thermalState:NSProcessInfoThermalStateNominal];
+        NSTextField *footer = [c valueForKey:@"cpuFreqLabel"];
+        assert([footer.stringValue containsString:@"105°C"]);
+        assert([footer.cell cellSizeForBounds:NSMakeRect(0, 0, CGFLOAT_MAX, 20)].width <= NSWidth(footer.frame) + 0.5);
+        assert(!((NSView *)[c valueForKey:@"hwInternalSSDRow"]).hidden);
+        assert(((NSView *)[c valueForKey:@"hwExternalSSDRow"]).hidden);
+    }
 }
 
 static void assertInside(NSView *view, NSView *parent) {
@@ -385,6 +407,7 @@ int main(void) {
         assert(NSEqualSizes(hostedRoot.frame.size, beforeExpand.size));
 
         testNothingTruncated(profile);
+        testMacTemperatures(profile);
         testLayout(profile);
         testLevels(profile);
         testMaxHeightAndScroll(profile);

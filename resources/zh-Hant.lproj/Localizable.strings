@@ -6,6 +6,7 @@
 
 "panel.cpu.title" = "處理器";
 "panel.cpu.userSys" = "使用者 %d%% · 系統 %d%%";
+"panel.cpu.sys" = "系統 %d%%";
 "panel.cpu.kv.load" = "負載";
 "panel.cpu.kv.split" = "比例";
 
@@ -149,6 +150,8 @@
 "panel.hw.kv.gpu" = "GPU";
 "panel.hw.kv.display" = "螢幕";
 "panel.hw.kv.storage" = "儲存空間";
+"panel.hw.kv.internalSSD" = "內建 SSD";
+"panel.hw.kv.externalSSD" = "外接 SSD";
 "panel.hw.kv.uptime" = "運作時間";
 "panel.hw.kv.system" = "系統";
 "panel.hw.val.brightness" = "亮度 %@";
