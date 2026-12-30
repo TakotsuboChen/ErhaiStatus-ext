@@ -1082,7 +1082,7 @@ static const ErhaiFlagBox kPanelBoxes[] = {
     ErhaiBentoCardView *_hwCard;
     ErhaiDetailList *_hwDetail;
     NSTextField *_hwGpuRow;
-    NSTextField *_hwDisplayRow;
+    NSTextField *_hwDisplayRow[kErhaiMaxDisplays];
     NSTextField *_hwStorageRow;
     NSTextField *_hwDriveRow[kErhaiMaxDrives];
     NSTextField *_hwFanRow;
@@ -1385,9 +1385,9 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
     [_dashboardGroup addSubview:_hwCard];
     addCardHeader(_hwCard, @"desktopcomputer", L(@"panel.hw.title"), kInnerWidth - kTitleX - kInset, NULL);
     _hwDetail = [[ErhaiDetailList alloc] initWithFontSize:10.5];
-    _hwDetail.maxKeyWidth = 190.0;   // a long drive name gives way to its health and temperature
+    _hwDetail.maxKeyWidth = 190.0;   // a long display or drive name gives way to its values
     _hwGpuRow = [_hwDetail addRow:L(@"panel.hw.kv.gpu")];
-    _hwDisplayRow = [_hwDetail addRow:L(@"panel.hw.kv.display")];
+    for (unsigned i = 0; i < kErhaiMaxDisplays; ++i) _hwDisplayRow[i] = [_hwDetail addRow:L(@"panel.hw.kv.display")];
     _hwStorageRow = [_hwDetail addRow:L(@"panel.hw.kv.storage")];
     for (unsigned i = 0; i < kErhaiMaxDrives; ++i) _hwDriveRow[i] = [_hwDetail addRow:@""];
     _hwFanRow = [_hwDetail addRow:L(@"panel.hw.kv.fan")];
@@ -2176,14 +2176,22 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
     }
     BOOL reshape = [_hwDetail setValue:gpu ofRow:_hwGpuRow];
 
-    NSMutableArray<NSString *> *display = [NSMutableArray array];
-    if (details.displayValid) {
-        [display addObject:ErhaiResolution(details.displayWidthPx, details.displayHeightPx)];
-        if (details.displayRefreshHz >= 1.0) [display addObject:ErhaiHz(details.displayRefreshHz)];
+    // A lone display needs no name to tell it from the others. The first row stays, as "--", when there is none.
+    for (unsigned i = 0; i < kErhaiMaxDisplays; ++i) {
+        NSMutableArray<NSString *> *parts = [NSMutableArray array];
+        NSString *name = nil;
+        if (i < details.displayCount) {
+            const ErhaiDisplay *display = &details.displays[i];
+            if (details.displayCount > 1) name = @(display->name);
+            [parts addObject:ErhaiResolution(display->widthPx, display->heightPx)];
+            if (display->refreshHz >= 1.0) [parts addObject:ErhaiHz(display->refreshHz)];
+        }
+        if (i == 0 && details.brightnessValid) {
+            [parts addObject:[NSString stringWithFormat:L(@"panel.hw.val.brightness"), ErhaiPercent(details.brightnessPct)]];
+        }
+        [_hwDetail setKey:name.length ? name : L(@"panel.hw.kv.display") ofRow:_hwDisplayRow[i]];
+        reshape |= [_hwDetail setValue:parts.count ? ErhaiJoin(parts) : i == 0 ? @"--" : nil ofRow:_hwDisplayRow[i]];
     }
-    if (details.brightnessValid) [display addObject:[NSString stringWithFormat:L(@"panel.hw.val.brightness"),
-                                                     ErhaiPercent(details.brightnessPct)]];
-    reshape |= [_hwDetail setValue:display.count ? ErhaiJoin(display) : @"--" ofRow:_hwDisplayRow];
     reshape |= [_hwDetail setValue:details.storageValid ? ErhaiRatio(ErhaiStorageGB(details.storageUsedBytes),
                                                                      ErhaiStorageGB(details.storageTotalBytes), @"GB")
                                                         : @"--"

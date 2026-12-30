@@ -55,8 +55,10 @@ static void feed(ErhaiStatusPopoverController *c, double totalGiB, double swapGi
                             .pressureLevel = pressure, .addressInterface = "en10", .address = "192.168.177.200",
                             .gpuIrqActive = YES, .gpuTempValid = YES, .gpuTempC = 105, .skinTempValid = YES,
                             .skinTempC = 55, .gpuFreqValid = YES, .gpuMaxMhz = 1100, .gpuLimitMhz = 900,
-                            .displayValid = YES, .displayWidthPx = 2800, .displayHeightPx = 2000,
-                            .displayRefreshHz = 144, .brightnessValid = YES, .brightnessPct = 100,
+                            .displayCount = 3, .displays = { { "Built-in Display", 2800, 2000, 144 },
+                                                             { "LG UltraFine Display", 5120, 2880, 60 },
+                                                             { "ZOWIE XL LCD", 3840, 2160, 144 } },
+                            .brightnessValid = YES, .brightnessPct = 100,
                             .storageValid = YES, .storageTotalBytes = 1907 * gib, .storageUsedBytes = 1000 * gib,
                             .drives = { .count = 4, .items = { { "APPLE SSD AP0256Z", 44, 100 },
                                                                     { "SAMSUNG MZVL2512HCJQ-00BL2", 105, 92 },
@@ -145,6 +147,38 @@ static void testMacTemperatures(ErhaiProfile *profile) {
         }
         assert(named == 3);
     }
+}
+
+static NSString *keyOf(ErhaiStatusPopoverController *c, NSString *value) {
+    NSString *key = nil;
+    for (NSTextField *label in ((NSView *)[c valueForKey:@"hwDetail"]).subviews) {
+        if (![label isKindOfClass:[NSTextField class]] || label.hidden) continue;
+        if ([label.stringValue isEqualToString:value]) return key;
+        key = label.stringValue;   // a row's key is added before its value
+    }
+    return nil;
+}
+
+// One display is "Display"; several have a row each under their names, and go back when they are unplugged.
+static void testDisplays(ErhaiProfile *profile) {
+    const double history[kErhaiSparklineCap] = { 0 };
+    ErhaiStatusPopoverController *c = panel(profile, YES);
+    NSString *display = NSLocalizedString(@"panel.hw.kv.display", nil);
+    ErhaiPanelDetails d = { .displays = { { "ZOWIE XL LCD", 1920, 1080, 144 }, { "S19D300", 1366, 768, 60 } } };
+    const unsigned counts[] = { 1, 2, 1, 0 };
+    CGFloat heights[4];
+    for (unsigned i = 0; i < 4; ++i) {
+        d.displayCount = counts[i];
+        [c updateWithCpu:(ErhaiCpuSample){0} cpuSparkline:history cpuCount:2 memory:(ErhaiMemSample){0} details:d
+                 network:(ErhaiNetSample){0} rxSparkline:history txSparkline:history netCount:2
+                   power:(ErhaiPowerSample){0} thermalState:NSProcessInfoThermalStateNominal];
+        NSString *first = keyOf(c, @"1920×1080 · 144 Hz"), *second = keyOf(c, @"1366×768 · 60 Hz");
+        assert(counts[i] == 0 ? !first : [first isEqualToString:counts[i] > 1 ? @"ZOWIE XL LCD" : display]);
+        assert(counts[i] > 1 ? [second isEqualToString:@"S19D300"] : !second);
+        assert(truncated([c valueForKey:@"hwCard"]) == 0);
+        heights[i] = NSHeight(((NSView *)[c valueForKey:@"hwCard"]).frame);
+    }
+    assert(heights[1] == heights[0] + 17.0 && heights[2] == heights[0] && heights[3] == heights[0]);
 }
 
 static void assertInside(NSView *view, NSView *parent) {
@@ -424,6 +458,7 @@ int main(void) {
 
         testNothingTruncated(profile);
         testMacTemperatures(profile);
+        testDisplays(profile);
         testLayout(profile);
         testLevels(profile);
         testMaxHeightAndScroll(profile);

@@ -4,6 +4,7 @@
 // details are read only while it shows them.
 #import "SystemMetrics.h"
 #import "StatusFormat.h"
+#import <AppKit/AppKit.h>
 #include <CoreGraphics/CoreGraphics.h>
 #include <IOKit/IOKitLib.h>
 #include <IOKit/pwr_mgt/IOPM.h>
@@ -116,11 +117,9 @@ static BOOL readLimit(ErhaiSource *source, double *value, NSUInteger index) {
     unsigned _perfLevelCount;
     unsigned _perfLevelCores[kErhaiMaxClusters];
     time_t _bootTime;
-    BOOL _displayRead;
-    BOOL _displayValid;
-    uint32_t _displayWidthPx;
-    uint32_t _displayHeightPx;
-    double _displayRefreshHz;
+    BOOL _displaysRead;
+    unsigned _displayCount;
+    ErhaiDisplay _displays[kErhaiMaxDisplays];
     int64_t _designCapacity;
 
     ErhaiSource *_clusterFreq;
@@ -499,19 +498,24 @@ static BOOL readLimit(ErhaiSource *source, double *value, NSUInteger index) {
 }
 
 - (void)displayChanged {
-    _displayRead = NO;
+    _displaysRead = NO;
 }
 
-- (void)readDisplay {
-    _displayRead = YES;
-    _displayValid = NO;
-    CGDisplayModeRef mode = CGDisplayCopyDisplayMode(CGMainDisplayID());
-    if (!mode) return;
-    _displayWidthPx = (uint32_t)CGDisplayModeGetPixelWidth(mode);
-    _displayHeightPx = (uint32_t)CGDisplayModeGetPixelHeight(mode);
-    _displayRefreshHz = CGDisplayModeGetRefreshRate(mode);
-    _displayValid = _displayWidthPx > 0 && _displayHeightPx > 0;
-    CGDisplayModeRelease(mode);
+// Displays that mirror another one are not screens of their own.
+- (void)readDisplays {
+    _displaysRead = YES;
+    _displayCount = 0;
+    for (NSScreen *screen in NSScreen.screens) {
+        if (_displayCount == kErhaiMaxDisplays) break;
+        CGDisplayModeRef mode = CGDisplayCopyDisplayMode([screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue]);
+        if (!mode) continue;
+        ErhaiDisplay display = { .widthPx = (uint32_t)CGDisplayModeGetPixelWidth(mode),
+                                 .heightPx = (uint32_t)CGDisplayModeGetPixelHeight(mode),
+                                 .refreshHz = CGDisplayModeGetRefreshRate(mode) };
+        CGDisplayModeRelease(mode);
+        strlcpy(display.name, screen.localizedName.UTF8String ?: "", sizeof(display.name));
+        if (display.widthPx > 0 && display.heightPx > 0) _displays[_displayCount++] = display;
+    }
 }
 
 // Drives warm slowly, and each reading is a command to the drive: at most one every 5 seconds.
@@ -565,13 +569,11 @@ static BOOL readLimit(ErhaiSource *source, double *value, NSUInteger index) {
         out.gpuTempValid = _gpuTemp ? [_gpuTemp read:&out.gpuTempC] : [_chipSensors readGpu:&out.gpuTempC];
         out.skinTempValid = [_skinTemp read:&out.skinTempC];
 
-        if (!_displayRead) [self readDisplay];
-        out.displayValid = _displayValid;
-        out.displayWidthPx = _displayWidthPx;
-        out.displayHeightPx = _displayHeightPx;
-        out.displayRefreshHz = _displayRefreshHz;
+        if (!_displaysRead) [self readDisplays];
+        out.displayCount = _displayCount;
+        memcpy(out.displays, _displays, sizeof(out.displays));
         double hz = 0;
-        if ([_refreshRate read:&hz] && hz > 0) out.displayRefreshHz = hz;
+        if ([_refreshRate read:&hz] && hz > 0) out.displays[0].refreshHz = hz;
         out.brightnessValid = [_brightness read:&out.brightnessPct];
 
         struct statfs fs;

@@ -86,8 +86,8 @@ App 启动时读一次配置，按下面的顺序取第一个能读到、`schema
 | `gpu_irq` | 非 0 为真 | 为真时 GPU 行末尾显示 `IRQ`。 |
 | `gpu_temp` | °C | GPU 行。不写时，用 Apple 芯片 Mac 的 GPU 传感器平均值。 |
 | `skin_temp` | °C | 电源卡“温控”行的“机身”。 |
-| `refresh_rate` | Hz | 屏幕行的刷新率，取代显示模式报告的值。 |
-| `brightness` | % | 屏幕行的亮度。 |
+| `refresh_rate` | Hz | 主屏幕的刷新率，取代显示模式报告的值。 |
+| `brightness` | % | 主屏幕的亮度。 |
 
 另外三项不是数据源：
 
