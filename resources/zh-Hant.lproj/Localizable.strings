@@ -5,7 +5,7 @@
 "panel.expand.less" = "收合詳細參數";
 
 "panel.cpu.title" = "處理器";
-"panel.cpu.userSys" = "使用者 %d%% · 系統 %d%%";
+"panel.cpu.userSys" = "用戶 %d%% · 系統 %d%%";
 "panel.cpu.sys" = "系統 %d%%";
 "panel.cpu.kv.load" = "負載";
 "panel.cpu.kv.split" = "比例";

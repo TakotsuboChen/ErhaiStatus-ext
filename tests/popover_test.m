@@ -111,8 +111,8 @@ static void testNothingTruncated(ErhaiProfile *profile) {
     assert(failures == 0);
 }
 
-// A Mac without a profile: the CPU temperature follows the system share, not the frequencies, and must fit there; a
-// kind of drive that is absent has no row.
+// A Mac without a profile: the CPU temperature follows the system share, not the frequencies, and nothing in the card
+// may be cut off with two digits in both shares; a kind of drive that is absent has no row.
 static void testMacTemperatures(ErhaiProfile *profile) {
     const double history[kErhaiSparklineCap] = { 10, 20 };
     ErhaiCpuSample cpu = { .valid = YES, .totalPercent = 100, .userPercent = 78, .systemPercent = 22 };
@@ -123,9 +123,8 @@ static void testMacTemperatures(ErhaiProfile *profile) {
         [c updateWithCpu:cpu cpuSparkline:history cpuCount:2 memory:(ErhaiMemSample){0} details:d
                  network:(ErhaiNetSample){0} rxSparkline:history txSparkline:history netCount:2
                    power:(ErhaiPowerSample){0} thermalState:NSProcessInfoThermalStateNominal];
-        NSTextField *footer = [c valueForKey:@"cpuFreqLabel"];
-        assert([footer.stringValue containsString:@"105°C"]);
-        assert([footer.cell cellSizeForBounds:NSMakeRect(0, 0, CGFLOAT_MAX, 20)].width <= NSWidth(footer.frame) + 0.5);
+        assert([((NSTextField *)[c valueForKey:@"cpuFreqLabel"]).stringValue containsString:@"105°C"]);
+        assert(truncated([c valueForKey:@"cpuCard"]) == 0);
         assert(!((NSView *)[c valueForKey:@"hwInternalSSDRow"]).hidden);
         assert(((NSView *)[c valueForKey:@"hwExternalSSDRow"]).hidden);
     }
