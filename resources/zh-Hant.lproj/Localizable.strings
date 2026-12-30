@@ -150,6 +150,7 @@
 "panel.hw.kv.gpu" = "GPU";
 "panel.hw.kv.display" = "螢幕";
 "panel.hw.kv.storage" = "儲存空間";
+"panel.hw.kv.fan" = "風扇";
 "panel.hw.kv.uptime" = "運作時間";
 "panel.hw.kv.system" = "系統";
 "panel.hw.val.brightness" = "亮度 %@";

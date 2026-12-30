@@ -58,10 +58,11 @@ static void feed(ErhaiStatusPopoverController *c, double totalGiB, double swapGi
                             .displayValid = YES, .displayWidthPx = 2800, .displayHeightPx = 2000,
                             .displayRefreshHz = 144, .brightnessValid = YES, .brightnessPct = 100,
                             .storageValid = YES, .storageTotalBytes = 1907 * gib, .storageUsedBytes = 1000 * gib,
-                            .driveTemps = { .count = 4, .drives = { { "APPLE SSD AP0256Z", 44 },
-                                                                    { "SAMSUNG MZVL2512HCJQ-00BL2", 105 },
-                                                                    { "Samsung SSD 990 PRO with Heatsink 4TB", 105 },
-                                                                    { "SSD", 105 } } },
+                            .drives = { .count = 4, .items = { { "APPLE SSD AP0256Z", 44, 100 },
+                                                                    { "SAMSUNG MZVL2512HCJQ-00BL2", 105, 92 },
+                                                                    { "Samsung SSD 990 PRO 4TB", 105, 100 },
+                                                                    { "SSD", 105, 0 } } },
+                            .fanCount = 4, .fanRpm = { 4900, 4900, 4900, 4900 },
                             .uptimeSeconds = 99 * 86400 + 23 * 3600 };
     d.clusters[0] = (ErhaiClusterInfo){ .cores = 2, .freqValid = YES, .mhz = 4320, .limitMhz = 4320 };
     d.clusters[1] = (ErhaiClusterInfo){ .cores = 6, .freqValid = YES, .mhz = 3532.8, .limitMhz = 3532.8 };
@@ -119,7 +120,9 @@ static void testMacTemperatures(ErhaiProfile *profile) {
     const double history[kErhaiSparklineCap] = { 10, 20 };
     ErhaiCpuSample cpu = { .valid = YES, .totalPercent = 100, .userPercent = 78, .systemPercent = 22 };
     ErhaiPanelDetails d = { .available = ErhaiAvailableCpuTemp, .clusterCount = 3, .cpuTempValid = YES, .cpuTempC = 105,
-                            .driveTemps = { .count = 1, .drives = { { "APPLE SSD AP0256Z", 44 } } } };
+                            .drives = { .count = 2, .items = { { "APPLE SSD AP0256Z", 44, 92 },
+                                                               { "Samsung SSD 990 PRO with Heatsink 4TB", 105, 100 } } },
+                            .fanCount = 2, .fanRpm = { 0, 1000 } };
     for (int expanded = 0; expanded < 2; ++expanded) {
         ErhaiStatusPopoverController *c = panel(profile, expanded);
         [c updateWithCpu:cpu cpuSparkline:history cpuCount:2 memory:(ErhaiMemSample){0} details:d
@@ -127,13 +130,20 @@ static void testMacTemperatures(ErhaiProfile *profile) {
                    power:(ErhaiPowerSample){0} thermalState:NSProcessInfoThermalStateNominal];
         assert([((NSTextField *)[c valueForKey:@"cpuFreqLabel"]).stringValue containsString:@"105°C"]);
         assert(truncated([c valueForKey:@"cpuCard"]) == 0);
+        assert([((NSTextField *)[c valueForKey:@"hwFanRow"]).stringValue isEqualToString:@"0 · 1000 RPM"]);
         unsigned named = 0;
         for (NSTextField *label in ((NSView *)[c valueForKey:@"hwDetail"]).subviews) {
             if (![label isKindOfClass:[NSTextField class]] || label.hidden) continue;
             assert(label.stringValue.length > 0);
             named += [label.stringValue isEqualToString:@"APPLE SSD AP0256Z"];
+            named += [label.stringValue hasSuffix:@" 92% · 44°C"];
+            // A name too long for the row is cut, its value is not.
+            if (![label.stringValue hasSuffix:@" 100% · 105°C"]) continue;
+            CGFloat need = [label.cell cellSizeForBounds:NSMakeRect(0, 0, CGFLOAT_MAX, 20)].width;
+            assert(!expanded || need <= NSWidth(label.frame) + 0.5);   // the closed panel does not lay the card out
+            ++named;
         }
-        assert(named == 1);
+        assert(named == 3);
     }
 }
 

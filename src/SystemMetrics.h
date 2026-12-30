@@ -105,7 +105,9 @@ typedef struct {
     BOOL storageValid;
     uint64_t storageTotalBytes;
     uint64_t storageUsedBytes;
-    ErhaiDriveTemps driveTemps;
+    ErhaiDrives drives;
+    unsigned fanCount;
+    double fanRpm[kErhaiMaxFans];
 
     uint64_t uptimeSeconds;
 } ErhaiPanelDetails;

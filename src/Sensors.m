@@ -112,6 +112,7 @@ static BOOL readSMCMean(io_connect_t smc, const ErhaiSMCKeys *keys, double *cels
     io_connect_t _smc;
     ErhaiSMCKeys _cpuKeys;
     ErhaiSMCKeys _gpuKeys;
+    unsigned _fanCount;
     id _hidClient;   // the services are usable only while their client lives
     NSArray *_dieServices;
 }
@@ -131,6 +132,8 @@ static BOOL readSMCMean(io_connect_t smc, const ErhaiSMCKeys *keys, double *cels
         _smc = 0;
         return;
     }
+    uint8_t fans = 0;
+    if (readSMCKey(_smc, 'FNum', 'ui8 ', sizeof(fans), &fans)) _fanCount = MIN(fans, (unsigned)kErhaiMaxFans);
     uint32_t total = 0;
     if (!readSMCKey(_smc, '#KEY', 'ui32', sizeof(total), &total)) return;
     total = CFSwapInt32BigToHost(total);
@@ -196,22 +199,33 @@ static BOOL readSMCMean(io_connect_t smc, const ErhaiSMCKeys *keys, double *cels
     return readSMCMean(_smc, &_gpuKeys, celsius);
 }
 
+- (unsigned)readFans:(double *)rpm {
+    [self lookUp];
+    unsigned n = 0;
+    for (unsigned i = 0; i < _fanCount; ++i) {
+        float value = 0;
+        if (readSMCKey(_smc, 'F0Ac' + (i << 16), 'flt ', sizeof(value), &value) && value >= 0) rpm[n++] = value;
+    }
+    return n;
+}
+
 @end
 
 #pragma mark - Drives
 
-static BOOL readDriveTemp(io_service_t drive, double *celsius) {
+static BOOL readSMART(io_service_t service, ErhaiDrive *drive) {
     IOCFPlugInInterface **plugin = NULL;
     SInt32 score = 0;
-    if (IOCreatePlugInInterfaceForService(drive, kIONVMeSMARTUserClientTypeID, kIOCFPlugInInterfaceID, &plugin,
+    if (IOCreatePlugInInterfaceForService(service, kIONVMeSMARTUserClientTypeID, kIOCFPlugInInterfaceID, &plugin,
                                           &score) != KERN_SUCCESS || !plugin) return NO;
     BOOL ok = NO;
     IONVMeSMARTInterface **smart = NULL;
     if ((*plugin)->QueryInterface(plugin, CFUUIDGetUUIDBytes(kIONVMeSMARTInterfaceID), (LPVOID *)&smart) == S_OK && smart) {
         NVMeSMARTData data = {0};
         if ((*smart)->SMARTReadData(smart, &data) == kIOReturnSuccess) {
-            *celsius = (double)data.TEMPERATURE - 273.0;   // whole kelvins; 0 when the drive does not say
-            ok = plausible(*celsius);
+            drive->celsius = (double)data.TEMPERATURE - 273.0;   // whole kelvins; 0 when the drive does not say
+            drive->healthPct = MAX(0.0, 100.0 - data.PERCENTAGE_USED);   // the used share may pass 100
+            ok = plausible(drive->celsius);
         }
         (*smart)->Release(smart);
     }
@@ -224,8 +238,8 @@ static NSString *memberOf(io_service_t drive, NSString *key, NSString *member) {
     return [dict isKindOfClass:[NSDictionary class]] ? ErhaiRegString(dict[member]) : nil;
 }
 
-ErhaiDriveTemps ErhaiReadDriveTemps(void) {
-    ErhaiDriveTemps out = {0};
+ErhaiDrives ErhaiReadDrives(void) {
+    ErhaiDrives out = {0};
     NSDictionary *match = @{ @kIOProviderClassKey: @"IOBlockStorageDevice",
                              @kIOPropertyMatchKey: @{ @"NVMe SMART Capable": @YES } };
     io_iterator_t drives = 0;
@@ -234,16 +248,16 @@ ErhaiDriveTemps ErhaiReadDriveTemps(void) {
     unsigned internal = 0;
     io_service_t drive;
     while ((drive = IOIteratorNext(drives))) {
-        ErhaiDriveTemp temp = {0};
-        if (out.count < kErhaiMaxDrives && readDriveTemp(drive, &temp.celsius)) {
+        ErhaiDrive item = {0};
+        if (out.count < kErhaiMaxDrives && readSMART(drive, &item)) {
             NSString *model = memberOf(drive, @kIOPropertyDeviceCharacteristicsKey, @kIOPropertyProductNameKey);
             model = [model stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-            strlcpy(temp.name, model.length > 0 ? model.UTF8String : "SSD", sizeof(temp.name));
+            strlcpy(item.name, model.length > 0 ? model.UTF8String : "SSD", sizeof(item.name));
             BOOL external = [memberOf(drive, @kIOPropertyProtocolCharacteristicsKey,
                                       @kIOPropertyPhysicalInterconnectLocationKey) isEqual:@kIOPropertyExternalKey];
             unsigned at = external ? out.count : internal++;
-            memmove(&out.drives[at + 1], &out.drives[at], (out.count - at) * sizeof(temp));
-            out.drives[at] = temp;
+            memmove(&out.items[at + 1], &out.items[at], (out.count - at) * sizeof(item));
+            out.items[at] = item;
             ++out.count;
         }
         IOObjectRelease(drive);
