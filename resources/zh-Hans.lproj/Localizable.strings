@@ -150,8 +150,6 @@
 "panel.hw.kv.gpu" = "GPU";
 "panel.hw.kv.display" = "屏幕";
 "panel.hw.kv.storage" = "存储";
-"panel.hw.kv.internalSSD" = "内置固态硬盘";
-"panel.hw.kv.externalSSD" = "外置固态硬盘";
 "panel.hw.kv.uptime" = "运行";
 "panel.hw.kv.system" = "系统";
 "panel.hw.val.brightness" = "亮度 %@";

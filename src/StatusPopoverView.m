@@ -1082,8 +1082,7 @@ static const ErhaiFlagBox kPanelBoxes[] = {
     NSTextField *_hwGpuRow;
     NSTextField *_hwDisplayRow;
     NSTextField *_hwStorageRow;
-    NSTextField *_hwInternalSSDRow;
-    NSTextField *_hwExternalSSDRow;
+    NSTextField *_hwDriveRow[kErhaiMaxDrives];
     NSTextField *_hwUptimeRow;
     NSTextField *_hwSystemRow;
 
@@ -1386,8 +1385,7 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
     _hwGpuRow = [_hwDetail addRow:L(@"panel.hw.kv.gpu")];
     _hwDisplayRow = [_hwDetail addRow:L(@"panel.hw.kv.display")];
     _hwStorageRow = [_hwDetail addRow:L(@"panel.hw.kv.storage")];
-    _hwInternalSSDRow = [_hwDetail addRow:L(@"panel.hw.kv.internalSSD")];
-    _hwExternalSSDRow = [_hwDetail addRow:L(@"panel.hw.kv.externalSSD")];
+    for (unsigned i = 0; i < kErhaiMaxDrives; ++i) _hwDriveRow[i] = [_hwDetail addRow:@""];
     _hwUptimeRow = [_hwDetail addRow:L(@"panel.hw.kv.uptime")];
     _hwSystemRow = [_hwDetail addRow:L(@"panel.hw.kv.system")];
     NSMutableArray *system = [NSMutableArray array];
@@ -2156,13 +2154,6 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
     return reshape;
 }
 
-// Nil without a drive, which hides the row.
-static NSString *driveTemps(const double *celsius, unsigned count) {
-    NSMutableArray<NSString *> *temps = [NSMutableArray array];
-    for (unsigned i = 0; i < count; ++i) [temps addObject:ErhaiTemp(celsius[i])];
-    return temps.count ? ErhaiJoin(temps) : nil;
-}
-
 - (BOOL)refreshHardware:(ErhaiPanelDetails)details {
     NSString *gpu = nil;
     if (_model.gpuName || (_available & ErhaiAvailableGpuFreq)) {
@@ -2192,9 +2183,11 @@ static NSString *driveTemps(const double *celsius, unsigned count) {
                                                                      ErhaiStorageGB(details.storageTotalBytes), @"GB")
                                                         : @"--"
                              ofRow:_hwStorageRow];
-    ErhaiDriveTemps drives = details.driveTemps;
-    reshape |= [_hwDetail setValue:driveTemps(drives.internalC, drives.internalCount) ofRow:_hwInternalSSDRow];
-    reshape |= [_hwDetail setValue:driveTemps(drives.externalC, drives.externalCount) ofRow:_hwExternalSSDRow];
+    for (unsigned i = 0; i < kErhaiMaxDrives; ++i) {
+        const ErhaiDriveTemp *drive = i < details.driveTemps.count ? &details.driveTemps.drives[i] : NULL;
+        if (drive) [_hwDetail setKey:@(drive->name) ?: @"SSD" ofRow:_hwDriveRow[i]];
+        reshape |= [_hwDetail setValue:drive ? ErhaiTemp(drive->celsius) : nil ofRow:_hwDriveRow[i]];
+    }
     reshape |= [_hwDetail setValue:details.uptimeSeconds ? ErhaiDuration(details.uptimeSeconds) : @"--"
                              ofRow:_hwUptimeRow];
     return reshape;

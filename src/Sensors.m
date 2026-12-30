@@ -2,6 +2,7 @@
 #import "Sensors.h"
 #import "Registry.h"
 #include <IOKit/IOCFPlugIn.h>
+#include <IOKit/storage/IOStorageDeviceCharacteristics.h>
 #include <IOKit/storage/IOStorageProtocolCharacteristics.h>
 #include <IOKit/storage/nvme/NVMeSMARTLibExternal.h>
 
@@ -218,6 +219,11 @@ static BOOL readDriveTemp(io_service_t drive, double *celsius) {
     return ok;
 }
 
+static NSString *memberOf(io_service_t drive, NSString *key, NSString *member) {
+    NSDictionary *dict = ErhaiRegProperty(drive, key);
+    return [dict isKindOfClass:[NSDictionary class]] ? ErhaiRegString(dict[member]) : nil;
+}
+
 ErhaiDriveTemps ErhaiReadDriveTemps(void) {
     ErhaiDriveTemps out = {0};
     NSDictionary *match = @{ @kIOProviderClassKey: @"IOBlockStorageDevice",
@@ -225,16 +231,20 @@ ErhaiDriveTemps ErhaiReadDriveTemps(void) {
     io_iterator_t drives = 0;
     if (IOServiceGetMatchingServices(kIOMainPortDefault, (CFDictionaryRef)CFBridgingRetain(match), &drives)
         != KERN_SUCCESS) return out;
+    unsigned internal = 0;
     io_service_t drive;
     while ((drive = IOIteratorNext(drives))) {
-        NSDictionary *protocol = ErhaiRegProperty(drive, @kIOPropertyProtocolCharacteristicsKey);
-        id location = [protocol isKindOfClass:[NSDictionary class]]
-            ? protocol[@kIOPropertyPhysicalInterconnectLocationKey] : nil;
-        BOOL external = [location isEqual:@kIOPropertyExternalKey];
-        unsigned *count = external ? &out.externalCount : &out.internalCount;
-        double celsius = 0.0;
-        if (*count < kErhaiMaxDrives && readDriveTemp(drive, &celsius)) {
-            (external ? out.externalC : out.internalC)[(*count)++] = celsius;
+        ErhaiDriveTemp temp = {0};
+        if (out.count < kErhaiMaxDrives && readDriveTemp(drive, &temp.celsius)) {
+            NSString *model = memberOf(drive, @kIOPropertyDeviceCharacteristicsKey, @kIOPropertyProductNameKey);
+            model = [model stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+            strlcpy(temp.name, model.length > 0 ? model.UTF8String : "SSD", sizeof(temp.name));
+            BOOL external = [memberOf(drive, @kIOPropertyProtocolCharacteristicsKey,
+                                      @kIOPropertyPhysicalInterconnectLocationKey) isEqual:@kIOPropertyExternalKey];
+            unsigned at = external ? out.count : internal++;
+            memmove(&out.drives[at + 1], &out.drives[at], (out.count - at) * sizeof(temp));
+            out.drives[at] = temp;
+            ++out.count;
         }
         IOObjectRelease(drive);
     }

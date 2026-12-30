@@ -58,8 +58,10 @@ static void feed(ErhaiStatusPopoverController *c, double totalGiB, double swapGi
                             .displayValid = YES, .displayWidthPx = 2800, .displayHeightPx = 2000,
                             .displayRefreshHz = 144, .brightnessValid = YES, .brightnessPct = 100,
                             .storageValid = YES, .storageTotalBytes = 1907 * gib, .storageUsedBytes = 1000 * gib,
-                            .driveTemps = { .internalCount = 1, .internalC = { 44 }, .externalCount = 4,
-                                            .externalC = { 46, 105, 105, 105 } },
+                            .driveTemps = { .count = 4, .drives = { { "APPLE SSD AP0256Z", 44 },
+                                                                    { "SAMSUNG MZVL2512HCJQ-00BL2", 105 },
+                                                                    { "Samsung SSD 990 PRO with Heatsink 4TB", 105 },
+                                                                    { "SSD", 105 } } },
                             .uptimeSeconds = 99 * 86400 + 23 * 3600 };
     d.clusters[0] = (ErhaiClusterInfo){ .cores = 2, .freqValid = YES, .mhz = 4320, .limitMhz = 4320 };
     d.clusters[1] = (ErhaiClusterInfo){ .cores = 6, .freqValid = YES, .mhz = 3532.8, .limitMhz = 3532.8 };
@@ -112,12 +114,12 @@ static void testNothingTruncated(ErhaiProfile *profile) {
 }
 
 // A Mac without a profile: the CPU temperature follows the system share, not the frequencies, and nothing in the card
-// may be cut off with two digits in both shares; a kind of drive that is absent has no row.
+// may be cut off with two digits in both shares; each drive has a row under its name.
 static void testMacTemperatures(ErhaiProfile *profile) {
     const double history[kErhaiSparklineCap] = { 10, 20 };
     ErhaiCpuSample cpu = { .valid = YES, .totalPercent = 100, .userPercent = 78, .systemPercent = 22 };
     ErhaiPanelDetails d = { .available = ErhaiAvailableCpuTemp, .clusterCount = 3, .cpuTempValid = YES, .cpuTempC = 105,
-                            .driveTemps = { .internalCount = 1, .internalC = { 44 } } };
+                            .driveTemps = { .count = 1, .drives = { { "APPLE SSD AP0256Z", 44 } } } };
     for (int expanded = 0; expanded < 2; ++expanded) {
         ErhaiStatusPopoverController *c = panel(profile, expanded);
         [c updateWithCpu:cpu cpuSparkline:history cpuCount:2 memory:(ErhaiMemSample){0} details:d
@@ -125,8 +127,13 @@ static void testMacTemperatures(ErhaiProfile *profile) {
                    power:(ErhaiPowerSample){0} thermalState:NSProcessInfoThermalStateNominal];
         assert([((NSTextField *)[c valueForKey:@"cpuFreqLabel"]).stringValue containsString:@"105°C"]);
         assert(truncated([c valueForKey:@"cpuCard"]) == 0);
-        assert(!((NSView *)[c valueForKey:@"hwInternalSSDRow"]).hidden);
-        assert(((NSView *)[c valueForKey:@"hwExternalSSDRow"]).hidden);
+        unsigned named = 0;
+        for (NSTextField *label in ((NSView *)[c valueForKey:@"hwDetail"]).subviews) {
+            if (![label isKindOfClass:[NSTextField class]] || label.hidden) continue;
+            assert(label.stringValue.length > 0);
+            named += [label.stringValue isEqualToString:@"APPLE SSD AP0256Z"];
+        }
+        assert(named == 1);
     }
 }
 

@@ -7,10 +7,14 @@ NS_ASSUME_NONNULL_BEGIN
 enum { kErhaiMaxDrives = 4 };
 
 typedef struct {
-    unsigned internalCount;
-    double internalC[kErhaiMaxDrives];
-    unsigned externalCount;
-    double externalC[kErhaiMaxDrives];
+    char name[64];   // the model, as the drive reports it
+    double celsius;
+} ErhaiDriveTemp;
+
+// The internal drives first.
+typedef struct {
+    unsigned count;
+    ErhaiDriveTemp drives[kErhaiMaxDrives];
 } ErhaiDriveTemps;
 
 // The sensors in the chip of an Apple silicon Mac, looked up at the first use. A temperature is the mean of its
