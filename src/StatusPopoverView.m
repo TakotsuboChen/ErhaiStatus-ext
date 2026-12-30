@@ -2232,8 +2232,10 @@ static NSString *storageRatio(uint64_t used, uint64_t total) {
         if (drive) [_hwDetail setKey:@(drive->name) ?: @"SSD" ofRow:rows.name];
         reshape |= [_hwDetail setValue:drive ? @"" : nil ofRow:rows.name];
         reshape |= [_hwDetail setValue:space ? storageRatio(drive->usedBytes, drive->totalBytes) : nil ofRow:rows.storage];
-        reshape |= [_hwDetail setValue:drive ? ErhaiPercent(drive->healthPct) : nil ofRow:rows.health];
-        reshape |= [_hwDetail setValue:drive ? ErhaiTemp(drive->celsius) : nil ofRow:rows.temperature];
+        reshape |= [_hwDetail setValue:!drive ? nil : drive->healthValid ? ErhaiPercent(drive->healthPct) : @"--"
+                                 ofRow:rows.health];
+        reshape |= [_hwDetail setValue:!drive ? nil : drive->temperatureValid ? ErhaiTemp(drive->celsius) : @"--"
+                                 ofRow:rows.temperature];
     }
     NSString *storage = details.storageValid ? storageRatio(details.storageUsedBytes, details.storageTotalBytes) : @"--";
     reshape |= [_hwDetail setValue:startupShown ? nil : storage ofRow:_hwStorageRow];

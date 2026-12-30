@@ -7,6 +7,7 @@
 #include <IOKit/storage/nvme/NVMeSMARTLibExternal.h>
 #include <sys/mount.h>
 #include <sys/param.h>
+#include <unistd.h>
 
 // IOKit exports these but no public header declares them.
 typedef struct CF_BRIDGED_TYPE(id) __IOHIDEventSystemClient *IOHIDEventSystemClientRef;
@@ -215,24 +216,30 @@ static BOOL readSMCMean(io_connect_t smc, const ErhaiSMCKeys *keys, double *cels
 
 #pragma mark - Drives
 
-static BOOL readSMART(io_service_t service, ErhaiDrive *drive) {
+// A drive serves one SMART client at a time and refuses the others, so another app that reads it is waited for: a
+// reading takes a millisecond or two.
+static void readSMART(io_service_t service, ErhaiDrive *drive) {
     IOCFPlugInInterface **plugin = NULL;
     SInt32 score = 0;
-    if (IOCreatePlugInInterfaceForService(service, kIONVMeSMARTUserClientTypeID, kIOCFPlugInInterfaceID, &plugin,
-                                          &score) != KERN_SUCCESS || !plugin) return NO;
-    BOOL ok = NO;
+    for (unsigned attempt = 0; attempt < 5; ++attempt) {
+        if (attempt > 0) usleep(2000);
+        if (IOCreatePlugInInterfaceForService(service, kIONVMeSMARTUserClientTypeID, kIOCFPlugInInterfaceID, &plugin,
+                                              &score) == KERN_SUCCESS && plugin) break;
+        plugin = NULL;
+    }
+    if (!plugin) return;
     IONVMeSMARTInterface **smart = NULL;
     if ((*plugin)->QueryInterface(plugin, CFUUIDGetUUIDBytes(kIONVMeSMARTInterfaceID), (LPVOID *)&smart) == S_OK && smart) {
         NVMeSMARTData data = {0};
         if ((*smart)->SMARTReadData(smart, &data) == kIOReturnSuccess) {
             drive->celsius = (double)data.TEMPERATURE - 273.0;   // whole kelvins; 0 when the drive does not say
             drive->healthPct = MAX(0.0, 100.0 - data.PERCENTAGE_USED);   // the used share may pass 100
-            ok = plausible(drive->celsius);
+            drive->temperatureValid = plausible(drive->celsius);
+            drive->healthValid = YES;
         }
         (*smart)->Release(smart);
     }
     IODestroyPlugInInterface(plugin);
-    return ok;
 }
 
 static NSString *memberOf(io_service_t drive, NSString *key, NSString *member) {
@@ -301,7 +308,8 @@ ErhaiDrives ErhaiReadDrives(void) {
     io_service_t drive;
     while ((drive = IOIteratorNext(drives))) {
         ErhaiDrive item = {0};
-        if (out.count < kErhaiMaxDrives && readSMART(drive, &item)) {
+        if (out.count < kErhaiMaxDrives) {
+            readSMART(drive, &item);
             IORegistryEntryGetRegistryEntryID(drive, &item.entryID);
             NSString *model = memberOf(drive, @kIOPropertyDeviceCharacteristicsKey, @kIOPropertyProductNameKey);
             model = [model stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];

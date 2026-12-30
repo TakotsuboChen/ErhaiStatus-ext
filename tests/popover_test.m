@@ -61,10 +61,13 @@ static void feed(ErhaiStatusPopoverController *c, double totalGiB, double swapGi
                             .brightnessValid = YES, .brightnessPct = 100,
                             .storageValid = YES, .storageTotalBytes = 1907 * gib, .storageUsedBytes = 1000 * gib,
                             .drives = { .count = 4, .items = {
-                                { .name = "APPLE SSD AP0256Z", .celsius = 44, .healthPct = 100 },
-                                { .name = "SAMSUNG MZVL2512HCJQ-00BL2", .celsius = 105, .healthPct = 92,
+                                { .name = "APPLE SSD AP0256Z", .temperatureValid = YES, .celsius = 44,
+                                  .healthValid = YES, .healthPct = 100 },
+                                { .name = "SAMSUNG MZVL2512HCJQ-00BL2", .temperatureValid = YES, .celsius = 105,
+                                  .healthValid = YES, .healthPct = 92,
                                   .usedBytes = 7999 * gib, .totalBytes = 7999 * gib },
-                                { .name = "Samsung SSD 990 PRO with Heatsink 4TB", .celsius = 105, .healthPct = 100 },
+                                { .name = "Samsung SSD 990 PRO with Heatsink 4TB", .temperatureValid = YES, .celsius = 105,
+                                  .healthValid = YES, .healthPct = 100 },
                                 { .name = "SSD", .celsius = 105 } } },
                             .fanCount = 4, .fanRpm = { 4900, 4900, 4900, 4900 },
                             .uptimeSeconds = 99 * 86400 + 23 * 3600 };
@@ -137,7 +140,8 @@ static void testMacTemperatures(ErhaiProfile *profile) {
 }
 
 // A drive is a heading with its space, health and temperature indented under it. The Storage row of the startup volume
-// goes only when that drive's own rows show its space; a drive without a mounted volume has no space.
+// goes only when that drive's own rows show its space; a drive without a mounted volume has no space,
+// and one that does not answer keeps its rows.
 static void testDrives(ErhaiProfile *profile) {
     const double history[kErhaiSparklineCap] = { 0 };
     ErhaiStatusPopoverController *c = panel(profile, YES);
@@ -145,10 +149,10 @@ static void testDrives(ErhaiProfile *profile) {
     NSString *temperature = NSLocalizedString(@"panel.hw.kv.temperature", nil);
     ErhaiPanelDetails d = { .storageValid = YES, .storageTotalBytes = 245000000000, .storageUsedBytes = 161000000000,
                             .drives = { .count = 2, .items = {
-                                { "APPLE SSD AP0256Z", 44, 100, 161000000000, 245000000000, YES, 1 },
-                                { "SAMSUNG MZVL2512HCJQ-00BL2", 46, 92, 0, 0, NO, 2 } } } };
+                                { "APPLE SSD AP0256Z", YES, 44, YES, 100, 161000000000, 245000000000, YES, 1 },
+                                { "SAMSUNG MZVL2512HCJQ-00BL2", NO, 0, NO, 0, 0, 0, NO, 2 } } } };
     NSArray *apple = @[@"APPLE SSD AP0256Z", @"", storage, @"161 / 245 GB", health, @"100%", temperature, @"44°C"];
-    NSArray *samsung = @[@"SAMSUNG MZVL2512HCJQ-00BL2", @"", health, @"92%", temperature, @"46°C"];
+    NSArray *samsung = @[@"SAMSUNG MZVL2512HCJQ-00BL2", @"", health, @"--", temperature, @"--"];
     NSArray *alone = @[storage, @"161 / 245 GB"];
     for (int startup = 1; startup >= 0; --startup) {
         d.drives.items[0].startup = startup;

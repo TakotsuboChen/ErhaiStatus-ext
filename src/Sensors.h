@@ -8,7 +8,9 @@ enum { kErhaiMaxDrives = 4, kErhaiMaxFans = 4 };
 
 typedef struct {
     char name[64];   // the model, as the drive reports it
+    BOOL temperatureValid;
     double celsius;
+    BOOL healthValid;
     // 100 less the share of its rated life that the drive says is used.
     double healthPct;
     // Of its mounted volumes that the Finder shows; a total of 0 when there are none.
