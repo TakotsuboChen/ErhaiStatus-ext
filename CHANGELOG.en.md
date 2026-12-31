@@ -5,8 +5,11 @@
 
 ## 1.3.0
 
+2027-01-02
+
 - Update in the release notes window now downloads the platform's new version on the desktop, shows the progress, and restarts to install it; before, it only restarted into the boot menu. `update` in device profiles is therefore an object now: the command that downloads, its directory and what to say.
 - When the installed version of the platform did not start and the previous one runs, the panel and the release notes window say so; `fallback` in device profiles names where to read it.
+- The release notes window stays when another application comes to the front, and tables in the notes are shown row by row, without the bars.
 
 ## 1.2.1
 

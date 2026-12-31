@@ -66,6 +66,16 @@ static NSAttributedString *renderMarkdownDocument(NSString *markdown) {
         } else if ([line hasPrefix:@"  - "] || [line hasPrefix:@"  * "]) {
             content = [@"  ◦ " stringByAppendingString:[line substringFromIndex:4]];
             headIndent = 24.0;
+        } else if ([line hasPrefix:@"|"]) {
+            // The row under a table's head only aligns the columns.
+            NSCharacterSet *rule = [NSCharacterSet characterSetWithCharactersInString:@"|-: "];
+            if ([line stringByTrimmingCharactersInSet:rule].length == 0) continue;
+            NSMutableArray<NSString *> *cells = [NSMutableArray array];
+            for (NSString *cell in [line componentsSeparatedByString:@"|"]) {
+                NSString *text = [cell stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+                if (text.length) [cells addObject:text];
+            }
+            content = [cells componentsJoinedByString:@"   "];
         }
 
         NSError *err = nil;
