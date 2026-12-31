@@ -19,6 +19,7 @@ typedef NS_ENUM(NSUInteger, ErhaiFlag) {
     ErhaiFlagExpandByDefault,
     ErhaiFlagReverseMouse,
     ErhaiFlagReverseTrackpad,
+    ErhaiFlagIncludePrereleases,
     ErhaiFlagCount,
 };
 

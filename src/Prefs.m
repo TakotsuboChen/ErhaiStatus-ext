@@ -20,6 +20,7 @@ static const struct {
     [ErhaiFlagExpandByDefault] = { @"ExpandAllDetails", NO },
     [ErhaiFlagReverseMouse] = { @"ReverseMouseScroll", NO },
     [ErhaiFlagReverseTrackpad] = { @"ReverseTrackpadScroll", NO },
+    [ErhaiFlagIncludePrereleases] = { @"IncludePrereleases", NO },
 };
 static NSString *const kRefreshKey = @"RefreshIntervalSec";
 static const double kRefreshDefault = 2.0;

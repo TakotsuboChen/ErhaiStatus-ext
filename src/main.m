@@ -116,6 +116,7 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
                                                                    title:info[@"CFBundleName"]
                                                                     hint:L(@"changelog.toolHint")
                                                               upgradeURL:nil];
+        _toolUpdater.includePrereleases = _store.prefs.flags[ErhaiFlagIncludePrereleases];
         _toolUpdater.onStateChange = ^{
             [weakSelf refreshUpdateState];
         };
@@ -126,6 +127,7 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
                                                                        title:_profile.platformName
                                                                         hint:L(@"changelog.platformHint")
                                                                   upgradeURL:_profile.upgradeURL];
+        _platformUpdater.includePrereleases = _store.prefs.flags[ErhaiFlagIncludePrereleases];
         _platformUpdater.onStateChange = ^{
             [weakSelf refreshUpdateState];
         };
@@ -716,6 +718,15 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
 
 // After the store changed: the menu bar, its control items, the timers and the panel follow it.
 - (void)prefsChanged {
+    BOOL includePre = _store.prefs.flags[ErhaiFlagIncludePrereleases];
+    if (_toolUpdater && _toolUpdater.includePrereleases != includePre) {
+        _toolUpdater.includePrereleases = includePre;
+        [_toolUpdater checkNow];
+    }
+    if (_platformUpdater && _platformUpdater.includePrereleases != includePre) {
+        _platformUpdater.includePrereleases = includePre;
+        [_platformUpdater checkNow];
+    }
     [self sampleForBar];
     [self refreshPopoverBootSwitch];
     [self rebuildControlItems];

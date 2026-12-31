@@ -159,3 +159,5 @@
 "login.errorTitle" = "無法更改登入時開啟設定";
 "about.profile.device" = "裝置設定：%@";
 "about.profile.generic" = "裝置設定：通用 Mac 預設設定";
+"cust.panel.prereleases" = "接收預發布更新";
+"changelog.prereleaseTag" = "[預發布]";

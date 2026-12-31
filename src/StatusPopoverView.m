@@ -995,6 +995,7 @@ static const ErhaiFlagBox kPanelBoxes[] = {
     { ErhaiFlagPanelPower, @"cust.panel.power" },
     { ErhaiFlagPanelBootSwitch, @"cust.panel.switch" },
     { ErhaiFlagExpandByDefault, @"cust.panel.expandDefault" },
+    { ErhaiFlagIncludePrereleases, @"cust.panel.prereleases" },
 };
 
 @implementation ErhaiStatusPopoverController {

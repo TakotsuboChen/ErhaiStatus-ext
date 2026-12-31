@@ -159,3 +159,5 @@
 "login.errorTitle" = "Unable to Change Open at Login";
 "about.profile.device" = "Device profile: %@";
 "about.profile.generic" = "Device profile: generic Mac defaults";
+"cust.panel.prereleases" = "Include Prereleases";
+"changelog.prereleaseTag" = "[Pre-release]";
