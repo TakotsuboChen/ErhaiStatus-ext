@@ -138,6 +138,7 @@ Shows Restart to … buttons at the bottom of the panel. The app writes the targ
 | `request` | The property the target's `id` is written to. |
 | `pending` | The property that holds the pending request, a target `id`. While a request is pending, the panel shows "Next Boot: …" and a Cancel button. |
 | `cancel_value` | What Cancel writes to `request`. |
+| `fallback` | An optional boolean property of the same service; true means that the installed version did not start and the previous one runs: the panel then calls the version previous, and the release notes window asks for an update. |
 | `targets` | The targets, below. |
 
 Each target:
@@ -149,9 +150,18 @@ Each target:
 | `present` | An optional boolean property of the same service; when it is false the target is not shown, for a system that is not installed, for example. |
 | `symbol` | The button's icon, by default `arrow.clockwise.circle`. |
 | `button` | When `false`, no button: the name only shows while such a request, made elsewhere, is pending. |
-| `update` | Optional, for the target whose restart is the first step of updating the platform: what the user does after the restart, by language if needed. While there is a new version, the release notes window has a Restart and Update button; it shows this text first, and on confirmation requests this target and restarts. Give it to one target only. |
+| `update` | An optional object, for the target whose restart installs an update of the platform; see below. Give it to one target only. |
 
-Without any of the first five keys, or with no targets, the whole `boot_switch` is ignored.
+Without `iokit`, `request`, `pending`, `cancel_value` or `targets`, or with no targets, the whole `boot_switch` is ignored.
+
+With `update`, the release notes window has an Update button while there is a new version. It asks first, then runs `command` as an administrator (the system asks for the password) and shows the download's progress in the window; once the command succeeds, it requests this target and restarts.
+
+| Key | Description |
+|---|---|
+| `command` | The command that downloads an update, an absolute path; its first argument is the version, such as `1.3.0`. When it fails it writes the reason to standard error and exits nonzero. |
+| `package` | The directory the command downloads into. Its file `bytes` holds how many bytes there are to download; the sizes of the directory's files add up to what is already there. |
+| `mirrors` | Optional: the argument that lets the command use third-party mirrors. With it, the confirmation has that option, off by default. |
+| `text` | Optional: more to say in the confirmation, by language if needed. |
 
 ## default_prefs
 

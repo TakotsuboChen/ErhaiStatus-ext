@@ -14,6 +14,7 @@
 #import "StatusFormat.h"
 #import "StatusPopoverView.h"
 #import "UpdateChecker.h"
+#import "UpdateDownload.h"
 #include <math.h>
 #include <time.h>
 
@@ -130,8 +131,8 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
             [weakSelf refreshUpdateState];
         };
         for (ErhaiBootTarget *target in _profile.bootSwitch.targets) {
-            if (target.updateHint) _platformUpdater.onRestartToUpdate = ^{
-                [weakSelf restartToUpdate:target];
+            if (target.update) _platformUpdater.onUpdate = ^{
+                [weakSelf updatePlatformThrough:target];
             };
         }
     }
@@ -451,6 +452,8 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
 }
 
 - (void)refreshUpdateState {
+    BOOL fellBack = _profile.bootSwitch && ErhaiBootFellBack(_profile.bootSwitch);
+    _platformUpdater.hint = L(fellBack ? @"changelog.previousHint" : _platformUpdater.onUpdate ? @"changelog.updateHint" : @"changelog.platformHint");
     switch (_platformUpdater.state) {
         case ErhaiUpdateStateIdle:
             _updateMenuItem.title = L(@"update.check");
@@ -475,7 +478,8 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
             break;
     }
     [_popoverController updatePlatformRelease:_platformUpdater.state
-                                latestVersion:_platformUpdater.latestAvailableVersion];
+                                latestVersion:_platformUpdater.latestAvailableVersion
+                                     previous:fellBack];
     BOOL toolUpdate = _toolUpdater.state == ErhaiUpdateStateAvailable;
     _toolUpdateMenuItem.hidden = !toolUpdate;
     if (toolUpdate) {
@@ -778,26 +782,54 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
 
 - (void)popoverRequestBoot:(ErhaiBootTarget *)target {
     if (self.popover.shown) [self.popover performClose:nil];
-    [self restartTo:target title:[NSString stringWithFormat:L(@"switch.confirmTitle"), target.label] text:L(@"switch.confirmBody")];
-}
-
-- (void)restartToUpdate:(ErhaiBootTarget *)target {
-    [self restartTo:target
-              title:[NSString stringWithFormat:L(@"switch.updateTitle"), _platformUpdater.latestAvailableVersion]
-               text:[NSString stringWithFormat:@"%@\n\n%@", target.updateHint, L(@"switch.confirmBody")]];
-}
-
-- (void)restartTo:(ErhaiBootTarget *)target title:(NSString *)title text:(NSString *)text {
     NSAlert *alert = [[NSAlert alloc] init];
     alert.alertStyle = NSAlertStyleInformational;
-    alert.messageText = title;
-    alert.informativeText = text;
+    alert.messageText = [NSString stringWithFormat:L(@"switch.confirmTitle"), target.label];
+    alert.informativeText = L(@"switch.confirmBody");
     [alert addButtonWithTitle:L(@"switch.confirmButton")];
     [alert addButtonWithTitle:L(@"switch.cancelButton")];
     [NSApp activateIgnoringOtherApps:YES];
     if ([alert runModal] != NSAlertFirstButtonReturn) return;
     NSString *err = nil;
     if (!ErhaiBootRequest(_profile.bootSwitch, target.identifier, YES, &err)) [self showAlert:L(@"switch.errorTitle") text:err];
+}
+
+// Downloads the newest release's package, then restarts into the target that installs it.
+- (void)updatePlatformThrough:(ErhaiBootTarget *)target {
+    NSString *version = _platformUpdater.latestAvailableVersion;
+    NSAlert *alert = [[NSAlert alloc] init];
+    alert.alertStyle = NSAlertStyleInformational;
+    alert.messageText = [NSString stringWithFormat:L(@"update.confirmTitle"), version];
+    NSString *body = L(@"update.confirmBody");
+    alert.informativeText = target.update.text ? [NSString stringWithFormat:@"%@\n\n%@", body, target.update.text] : body;
+    [alert addButtonWithTitle:L(@"update.confirmButton")];
+    [alert addButtonWithTitle:L(@"switch.cancelButton")];
+    NSButton *mirrors = [NSButton checkboxWithTitle:L(@"update.mirrors") target:nil action:nil];
+    if (target.update.mirrorsArgument) {
+        NSTextField *risk = [NSTextField wrappingLabelWithString:L(@"update.mirrorsRisk")];
+        risk.font = [NSFont systemFontOfSize:11.0];
+        risk.textColor = [NSColor secondaryLabelColor];
+        risk.preferredMaxLayoutWidth = 230.0;   // an alert's text is about as wide
+        NSStackView *view = [NSStackView stackViewWithViews:@[mirrors, risk]];
+        view.orientation = NSUserInterfaceLayoutOrientationVertical;
+        view.alignment = NSLayoutAttributeLeading;
+        view.frame = (NSRect){ .size = view.fittingSize };
+        alert.accessoryView = view;
+    }
+    [NSApp activateIgnoringOtherApps:YES];
+    if ([alert runModal] != NSAlertFirstButtonReturn) return;
+
+    ErhaiUpdateController *updater = _platformUpdater;
+    __weak typeof(self) weakSelf = self;
+    ErhaiDownloadUpdate(target.update, version, mirrors.state == NSControlStateValueOn,
+                        [NSString stringWithFormat:L(@"update.prompt"), version], ^(double fraction) {
+        updater.progress = @(fraction);
+    }, ^(BOOL done, NSString *error) {
+        updater.progress = nil;
+        ErhaiStatusApp *app = weakSelf;
+        if (!app || (done && ErhaiBootRequest(app->_profile.bootSwitch, target.identifier, YES, &error))) return;
+        if (error) [app showAlert:L(@"update.errorTitle") text:error];
+    });
 }
 
 - (void)popoverRequestCancelPendingBoot {

@@ -18,6 +18,10 @@ NSString *ErhaiBootPending(ErhaiBootSwitchSpec *spec) {
     return ErhaiRegString(ErhaiRegProperty(spec.service.service, spec.pendingKey));
 }
 
+BOOL ErhaiBootFellBack(ErhaiBootSwitchSpec *spec) {
+    return spec.fallbackKey && [ErhaiRegProperty(spec.service.service, spec.fallbackKey) isEqual:@YES];
+}
+
 static OSStatus sendLoginWindowRestart(void) {
     ProcessSerialNumber psn = { 0, kSystemProcess };
     AEAddressDesc targetDesc;

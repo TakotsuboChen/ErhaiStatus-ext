@@ -117,7 +117,7 @@ About 0.1% of one core with the panel closed. The menu bar refreshes at the inte
 macOS 14 and later. The release is a universal app that runs on Apple silicon and Intel Macs alike.
 
 **Does it go online?**
-Only to check for updates: at most once a day it reads GitHub Releases' public interface for a newer version. Requests carry no cookies, nothing is cached on disk and no usage data is sent. When a device profile names a platform project, that project's releases are checked the same way.
+Only to check for updates: at most once a day it reads GitHub Releases' public interface for a newer version. Requests carry no cookies, nothing is cached on disk and no usage data is sent. When a device profile names a platform project, that project's releases are checked the same way, and once you confirm an update in the release notes window, the command the profile names downloads it.
 
 ## Building from source
 

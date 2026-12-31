@@ -39,6 +39,17 @@ typedef NS_ENUM(NSInteger, ErhaiNetLinkKind) {
 @property (nonatomic, readonly, copy) NSArray<NSNumber *> *levels;
 @end
 
+// How the platform's update is downloaded.
+@interface ErhaiUpdateSpec : NSObject
+// Run as root with the version, and with mirrorsArgument where the user allows others' mirrors of GitHub.
+@property (nonatomic, readonly, copy) NSString *command;
+@property (nonatomic, readonly, copy, nullable) NSString *mirrorsArgument;
+// The directory the command downloads into.
+@property (nonatomic, readonly, copy) NSString *package;
+// What the user has to know before the update begins.
+@property (nonatomic, readonly, copy, nullable) NSString *text;
+@end
+
 @interface ErhaiBootTarget : NSObject
 @property (nonatomic, readonly, copy) NSString *identifier;
 @property (nonatomic, readonly, copy) NSString *label;
@@ -46,8 +57,8 @@ typedef NS_ENUM(NSInteger, ErhaiNetLinkKind) {
 @property (nonatomic, readonly, copy) NSString *symbol;
 // NO for a target that only names a pending request made elsewhere, such as the boot menu.
 @property (nonatomic, readonly) BOOL button;
-// Set for the target whose restart begins an update of the platform: what the user does after it.
-@property (nonatomic, readonly, copy, nullable) NSString *updateHint;
+// Set for the target that installs a downloaded update of the platform.
+@property (nonatomic, readonly, nullable) ErhaiUpdateSpec *update;
 @end
 
 @interface ErhaiBootSwitchSpec : NSObject
@@ -55,6 +66,8 @@ typedef NS_ENUM(NSInteger, ErhaiNetLinkKind) {
 @property (nonatomic, readonly, copy) NSString *requestKey;
 @property (nonatomic, readonly, copy) NSString *pendingKey;
 @property (nonatomic, readonly, copy) NSString *cancelValue;
+// True while the installed release did not start and the platform runs the one before it.
+@property (nonatomic, readonly, copy, nullable) NSString *fallbackKey;
 @property (nonatomic, readonly, copy) NSArray<ErhaiBootTarget *> *targets;
 @end
 

@@ -234,12 +234,31 @@ typedef NS_ENUM(uint8_t, ErhaiSourceKind) {
 
 @end
 
+@interface ErhaiUpdateSpec ()
+@property (nonatomic, copy) NSString *command, *package;
+@property (nonatomic, copy, nullable) NSString *mirrorsArgument, *text;
+@end
+
+@implementation ErhaiUpdateSpec
+@end
+
+static ErhaiUpdateSpec *updateSpec(NSDictionary *u) {
+    if (![u isKindOfClass:[NSDictionary class]]) return nil;
+    warnUnknown(u, @[@"command", @"package", @"mirrors", @"text"], @"an update");
+    ErhaiUpdateSpec *spec = [[ErhaiUpdateSpec alloc] init];
+    spec.command = stringValue(u[@"command"]);
+    spec.package = stringValue(u[@"package"]);
+    spec.mirrorsArgument = stringValue(u[@"mirrors"]);
+    spec.text = stringValue(ErhaiLocalized(u[@"text"]));
+    return spec.command && spec.package ? spec : nil;
+}
+
 @interface ErhaiBootTarget ()
 @property (nonatomic, copy) NSString *identifier, *label;
 @property (nonatomic, copy, nullable) NSString *presentKey;
 @property (nonatomic, copy) NSString *symbol;
 @property (nonatomic) BOOL button;
-@property (nonatomic, copy, nullable) NSString *updateHint;
+@property (nonatomic, nullable) ErhaiUpdateSpec *update;
 @end
 
 @implementation ErhaiBootTarget
@@ -248,6 +267,7 @@ typedef NS_ENUM(uint8_t, ErhaiSourceKind) {
 @interface ErhaiBootSwitchSpec ()
 @property (nonatomic) ErhaiService *service;
 @property (nonatomic, copy) NSString *requestKey, *pendingKey, *cancelValue;
+@property (nonatomic, copy, nullable) NSString *fallbackKey;
 @property (nonatomic, copy) NSArray<ErhaiBootTarget *> *targets;
 @end
 
@@ -374,7 +394,7 @@ static NSArray<NSString *> *profileCandidates(void) {
 
     NSDictionary *boot = [root[@"boot_switch"] isKindOfClass:[NSDictionary class]] ? root[@"boot_switch"] : nil;
     if (boot) {
-        warnUnknown(boot, @[@"iokit", @"request", @"pending", @"cancel_value", @"targets"], @"boot_switch");
+        warnUnknown(boot, @[@"iokit", @"request", @"pending", @"cancel_value", @"fallback", @"targets"], @"boot_switch");
         NSMutableArray *targets = [NSMutableArray array];
         for (NSDictionary *t in [boot[@"targets"] isKindOfClass:[NSArray class]] ? boot[@"targets"] : @[]) {
             if (![t isKindOfClass:[NSDictionary class]] || !stringValue(t[@"id"])) continue;
@@ -385,7 +405,7 @@ static NSArray<NSString *> *profileCandidates(void) {
             target.presentKey = stringValue(t[@"present"]);
             target.symbol = stringValue(t[@"symbol"]) ?: @"arrow.clockwise.circle";
             target.button = ![t[@"button"] isEqual:@NO];
-            target.updateHint = stringValue(ErhaiLocalized(t[@"update"]));
+            target.update = updateSpec(t[@"update"]);
             [targets addObject:target];
         }
         NSString *cls = stringValue(boot[@"iokit"]);
@@ -398,6 +418,7 @@ static NSArray<NSString *> *profileCandidates(void) {
             spec.requestKey = request;
             spec.pendingKey = pending;
             spec.cancelValue = cancel;
+            spec.fallbackKey = stringValue(boot[@"fallback"]);
             spec.targets = [targets copy];
             _bootSwitch = spec;
         } else {

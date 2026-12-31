@@ -9,6 +9,7 @@ NS_ASSUME_NONNULL_BEGIN
 // The targets whose presence property is true or that have none.
 NSArray<ErhaiBootTarget *> *ErhaiBootTargetsPresent(ErhaiBootSwitchSpec *spec);
 NSString *_Nullable ErhaiBootPending(ErhaiBootSwitchSpec *spec);
+BOOL ErhaiBootFellBack(ErhaiBootSwitchSpec *spec);
 // Writes the request; with restart, then asks loginwindow to restart.
 BOOL ErhaiBootRequest(ErhaiBootSwitchSpec *spec, NSString *value, BOOL restart, NSString *_Nullable *_Nullable error);
 

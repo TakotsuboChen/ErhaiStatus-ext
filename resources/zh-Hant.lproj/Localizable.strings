@@ -57,11 +57,11 @@
 "thermal.serious" = "嚴重";
 "thermal.critical" = "過熱";
 
+"panel.previous" = "上一版 %@";
 "panel.switch.pending" = "下次啟動：%@";
 "panel.switch.cancel" = "取消";
 
 "switch.confirmTitle" = "要重新啟動到 %@ 嗎？";
-"switch.updateTitle" = "要重新啟動並更新到 %@ 嗎？";
 "switch.confirmBody" = "系統將正常重新啟動；有未儲存工作的 App 會提示你儲存。";
 "switch.confirmButton" = "重新啟動";
 "switch.cancelButton" = "取消";
@@ -93,6 +93,13 @@
 "update.upToDate" = "已是最新";
 "update.available" = "有新版本 %@…";
 "update.failed" = "檢查更新失敗 — 重試";
+"update.confirmTitle" = "要更新到 %@ 嗎？";
+"update.confirmBody" = "先下載，完成後系統會重新啟動並安裝；有未儲存工作的 App 會提示你儲存。";
+"update.confirmButton" = "更新";
+"update.mirrors" = "允許第三方 GitHub 鏡像加速";
+"update.mirrorsRisk" = "鏡像由他人營運，可能有安全風險。下載的檔案都用 GitHub 的校驗值核對。";
+"update.prompt" = "下載 %@ 的更新需要管理員密碼。";
+"update.errorTitle" = "無法更新";
 
 "changelog.title" = "%@ 更新紀錄";
 "changelog.loading" = "正在載入更新紀錄…";
@@ -101,7 +108,8 @@
 "changelog.notFoundForVersion" = "找不到 %@ 版本的發布紀錄。";
 "changelog.upgradeGuide" = "升級說明…";
 "changelog.releasesPage" = "發布頁面…";
-"changelog.restartToUpdate" = "重新啟動並更新";
+"changelog.update" = "更新…";
+"changelog.downloading" = "正在下載更新… %d%%";
 
 "about.menu" = "關於 %@";
 "about.author" = "作者：%@";
@@ -129,6 +137,8 @@
 "version.devCommit" = "開發版 · %@";
 "changelog.toolHint" = "更新：從發布頁面下載新版本。";
 "changelog.platformHint" = "更新：依升級說明操作。";
+"changelog.updateHint" = "按「更新」在桌面上下載，重新啟動後自動安裝。";
+"changelog.previousHint" = "已安裝的版本無法啟動，正在使用上一個版本，請更新。";
 "about.noticesLink" = "第三方聲明";
 
 "update.to" = "更新到 v%@";

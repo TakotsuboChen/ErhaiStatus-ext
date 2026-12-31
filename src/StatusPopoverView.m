@@ -1006,6 +1006,7 @@ static const ErhaiFlagBox kPanelBoxes[] = {
     NSMutableDictionary<NSString *, ErhaiPillView *> *_bootButtons;
     ErhaiUpdateState _updateState;
     NSString *_latestVersion;
+    BOOL _previousRuns;
     BOOL _batteryInstalled;
     ErhaiAvailable _available;
     NSString *_thermalState;
@@ -1871,8 +1872,9 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
     _moreBtn.badge = available;
 }
 
-- (void)updatePlatformRelease:(ErhaiUpdateState)state latestVersion:(NSString *)latestVersion {
+- (void)updatePlatformRelease:(ErhaiUpdateState)state latestVersion:(NSString *)latestVersion previous:(BOOL)previous {
     _updateState = state;
+    _previousRuns = previous;
     _latestVersion = [latestVersion copy];
     if (!self.isViewLoaded) return;
     [self refreshVersionPill];
@@ -1881,9 +1883,10 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
 
 - (void)refreshVersionPill {
     BOOL newer = _updateState == ErhaiUpdateStateAvailable && _latestVersion.length > 0;
+    NSString *running = ErhaiVersionLabel(_model.platformVersion, nil);
     _versionPill.text = newer ? [@"↑ " stringByAppendingString:ErhaiVersionLabel(_latestVersion, nil)]
-                              : ErhaiVersionLabel(_model.platformVersion, nil);
-    _versionPill.style = newer ? ErhaiPillStyleAccentSolid : ErhaiPillStylePlain;
+                              : _previousRuns ? [NSString stringWithFormat:L(@"panel.previous"), running] : running;
+    _versionPill.style = newer ? ErhaiPillStyleAccentSolid : _previousRuns ? ErhaiPillStyleAccentSubtle : ErhaiPillStylePlain;
 }
 
 - (void)updateBootTargets:(NSArray<ErhaiBootTarget *> *)targets pendingLabel:(NSString *)pendingLabel {

@@ -123,7 +123,6 @@ static NSAttributedString *renderMarkdownDocument(NSString *markdown) {
 @implementation ErhaiUpdateController {
     NSString *_currentVersion;
     NSString *_title;
-    NSString *_hint;
     NSURL *_upgradeURL;
     NSString *_releasesURL;
     NSString *_endpoint;
@@ -137,7 +136,9 @@ static NSAttributedString *renderMarkdownDocument(NSString *markdown) {
 
     NSPanel *_panel;
     NSTextView *_textView;
-    NSButton *_restartButton;
+    NSTextField *_hintLabel;
+    NSProgressIndicator *_progressBar;
+    NSButton *_updateButton;
 }
 
 - (instancetype)initWithRepository:(NSString *)repository
@@ -284,6 +285,7 @@ static NSAttributedString *renderMarkdownDocument(NSString *markdown) {
     _panel.title = [NSString stringWithFormat:L(@"changelog.title"), _title];
     _panel.minSize = NSMakeSize(420, 320);
     _panel.releasedWhenClosed = NO;
+    _panel.hidesOnDeactivate = NO;   // it shows the download, which starts with a dialog of another application
 
     NSView *root = _panel.contentView;
     const CGFloat footerH = 68.0;
@@ -318,12 +320,20 @@ static NSAttributedString *renderMarkdownDocument(NSString *markdown) {
     sep.autoresizingMask = NSViewWidthSizable | NSViewMaxYMargin;
     [root addSubview:sep];
 
-    NSTextField *hint = [NSTextField labelWithString:_hint];
-    hint.font = [NSFont systemFontOfSize:12.0];
-    hint.textColor = [NSColor secondaryLabelColor];
-    hint.frame = NSMakeRect(16, 40, frame.size.width - 32, 18);
-    hint.autoresizingMask = NSViewWidthSizable | NSViewMaxYMargin;
-    [root addSubview:hint];
+    _hintLabel = [NSTextField labelWithString:@""];
+    _hintLabel.font = [NSFont systemFontOfSize:12.0];
+    _hintLabel.textColor = [NSColor secondaryLabelColor];
+    _hintLabel.lineBreakMode = NSLineBreakByTruncatingTail;
+    _hintLabel.frame = NSMakeRect(16, 40, frame.size.width - 32, 18);
+    _hintLabel.autoresizingMask = NSViewWidthSizable | NSViewMaxYMargin;
+    [root addSubview:_hintLabel];
+
+    _progressBar = [[NSProgressIndicator alloc] initWithFrame:NSMakeRect(frame.size.width - 16 - 200, 41, 200, 16)];
+    _progressBar.style = NSProgressIndicatorStyleBar;
+    _progressBar.indeterminate = NO;
+    _progressBar.maxValue = 1.0;
+    _progressBar.autoresizingMask = NSViewMinXMargin | NSViewMaxYMargin;
+    [root addSubview:_progressBar];
 
     CGFloat buttonX = 16;
     if (_upgradeURL) {
@@ -347,26 +357,43 @@ static NSAttributedString *renderMarkdownDocument(NSString *markdown) {
     releasesBtn.autoresizingMask = NSViewMaxXMargin | NSViewMaxYMargin;
     [root addSubview:releasesBtn];
 
-    if (self.onRestartToUpdate) {
-        _restartButton = [NSButton buttonWithTitle:L(@"changelog.restartToUpdate")
-                                            target:self
-                                            action:@selector(restartToUpdate:)];
-        _restartButton.bezelStyle = NSBezelStyleRounded;
-        _restartButton.keyEquivalent = @"\r";
-        [_restartButton sizeToFit];
-        const CGFloat width = _restartButton.frame.size.width + 8;
-        _restartButton.frame = NSMakeRect(frame.size.width - 16 - width, 10, width, 24);
-        _restartButton.autoresizingMask = NSViewMinXMargin | NSViewMaxYMargin;
-        [root addSubview:_restartButton];
+    if (self.onUpdate) {
+        _updateButton = [NSButton buttonWithTitle:L(@"changelog.update") target:self action:@selector(update:)];
+        _updateButton.bezelStyle = NSBezelStyleRounded;
+        _updateButton.keyEquivalent = @"\r";
+        [_updateButton sizeToFit];
+        const CGFloat width = _updateButton.frame.size.width + 8;
+        _updateButton.frame = NSMakeRect(frame.size.width - 16 - width, 10, width, 24);
+        _updateButton.autoresizingMask = NSViewMinXMargin | NSViewMaxYMargin;
+        [root addSubview:_updateButton];
         _panel.minSize = NSMakeSize(MAX(_panel.minSize.width, NSMaxX(releasesBtn.frame) + 8 + width + 16), _panel.minSize.height);
     }
 
     [_panel center];
 }
 
+- (void)setHint:(NSString *)hint {
+    _hint = [hint copy];
+    [self refreshFooter];
+}
+
+- (void)setProgress:(NSNumber *)progress {
+    _progress = progress;
+    [self refreshFooter];
+}
+
+- (void)refreshFooter {
+    _hintLabel.stringValue = _progress ? [NSString stringWithFormat:L(@"changelog.downloading"), (int)(_progress.doubleValue * 100.0)]
+                                       : _hint;
+    _progressBar.hidden = _progress == nil;
+    _progressBar.doubleValue = _progress.doubleValue;
+    _updateButton.hidden = _newerReleases.count == 0;
+    _updateButton.enabled = _progress == nil;
+}
+
 - (void)refreshPanelText {
     if (!_textView) return;
-    _restartButton.hidden = _newerReleases.count == 0;
+    [self refreshFooter];
     NSString *markdown = nil;
     if (_state == ErhaiUpdateStateChecking && !_hasFetched) {
         markdown = L(@"changelog.loading");
@@ -408,9 +435,9 @@ static NSAttributedString *renderMarkdownDocument(NSString *markdown) {
     [[NSWorkspace sharedWorkspace] openURL:_upgradeURL];
 }
 
-- (void)restartToUpdate:(id)sender {
+- (void)update:(id)sender {
     (void)sender;
-    self.onRestartToUpdate();
+    self.onUpdate();
 }
 
 - (void)openReleasesPage:(id)sender {

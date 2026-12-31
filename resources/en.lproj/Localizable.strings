@@ -57,11 +57,11 @@
 "thermal.serious" = "Serious";
 "thermal.critical" = "Critical";
 
+"panel.previous" = "Previous %@";
 "panel.switch.pending" = "Next Boot: %@";
 "panel.switch.cancel" = "Cancel";
 
 "switch.confirmTitle" = "Restart to %@?";
-"switch.updateTitle" = "Restart to update to %@?";
 "switch.confirmBody" = "macOS will restart normally; apps with unsaved work will prompt you to save.";
 "switch.confirmButton" = "Restart";
 "switch.cancelButton" = "Cancel";
@@ -93,6 +93,13 @@
 "update.upToDate" = "Up to Date";
 "update.available" = "New Version %@…";
 "update.failed" = "Update Check Failed — Retry";
+"update.confirmTitle" = "Update to %@?";
+"update.confirmBody" = "The update is downloaded first, then macOS restarts to install it. Apps with unsaved work will prompt you to save.";
+"update.confirmButton" = "Update";
+"update.mirrors" = "Allow third-party mirrors of GitHub";
+"update.mirrorsRisk" = "Others run the mirrors, which may be a security risk. Every file is checked against GitHub's digest.";
+"update.prompt" = "Downloading the update to %@ takes an administrator.";
+"update.errorTitle" = "Unable to Update";
 
 "changelog.title" = "%@ Release Notes";
 "changelog.loading" = "Loading release notes…";
@@ -101,7 +108,8 @@
 "changelog.notFoundForVersion" = "No release entry found for version %@.";
 "changelog.upgradeGuide" = "Upgrade Guide…";
 "changelog.releasesPage" = "Releases Page…";
-"changelog.restartToUpdate" = "Restart and Update";
+"changelog.update" = "Update…";
+"changelog.downloading" = "Downloading the update… %d%%";
 
 "about.menu" = "About %@";
 "about.author" = "Author: %@";
@@ -129,6 +137,8 @@
 "version.devCommit" = "Development · %@";
 "changelog.toolHint" = "To update, download the new version from the releases page.";
 "changelog.platformHint" = "To update, follow the upgrade guide.";
+"changelog.updateHint" = "Update downloads the new version here and installs it after a restart.";
+"changelog.previousHint" = "The installed version did not start, so the previous one is running. Please update.";
 "about.noticesLink" = "Third-party notices";
 
 "update.to" = "Update to v%@";

@@ -85,7 +85,8 @@ CGFloat ErhaiPopoverMaxHeightForVisibleHeight(CGFloat visibleHeight);
 - (void)updateBootTargets:(NSArray<ErhaiBootTarget *> *)targets pendingLabel:(nullable NSString *)pendingLabel;
 
 // A newer release of the platform shows on the version pill; of the app, as a dot on the More button.
-- (void)updatePlatformRelease:(ErhaiUpdateState)state latestVersion:(nullable NSString *)latestVersion;
+// previous: the installed release did not start, and the one before it runs.
+- (void)updatePlatformRelease:(ErhaiUpdateState)state latestVersion:(nullable NSString *)latestVersion previous:(BOOL)previous;
 - (void)setToolUpdateAvailable:(BOOL)available;
 
 // The panel as a PNG at twice its size: on an opaque stand-in for the popover's material, which has no desktop to blend
