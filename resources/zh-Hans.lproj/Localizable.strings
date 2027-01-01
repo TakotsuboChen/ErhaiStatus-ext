@@ -108,6 +108,9 @@
 "update.errorTitle" = "无法更新";
 
 "changelog.title" = "%@ 更新日志";
+"changelog.author" = "作者";
+"changelog.address" = "项目地址";
+"changelog.line" = "%@：%@";
 "changelog.loading" = "正在加载更新日志…";
 "changelog.emptyBody" = "该版本未提供更新说明。";
 "changelog.fetchFailed" = "无法连接 GitHub Releases，请检查网络后重试。";

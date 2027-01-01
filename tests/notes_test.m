@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 // The page of the release notes window: what it shows of GitHub's releases, in which language, and what it links to.
+#import "StatusFormat.h"
 #import "UpdateChecker.h"
 #import <assert.h>
 
@@ -31,8 +32,9 @@ int main(void) {
         [c handleReleasesJSON:@[release(@"1.2.0", both), release(@"1.3.0", @"<p>one language</p>"), release(@"1.0.0", @"<p>older</p>")]];
         NSString *page = [c page];
         assert(c.state == ErhaiUpdateStateAvailable && [c.latestAvailableVersion isEqualToString:@"1.3.0"]);
-        assert(has(page, @"<b>project</b>") && has(page, @"someone") && has(page, @"<a href=\"https://github.com/someone/project\">"));
-        assert(has(page, [NSString stringWithFormat:@"<a href=\"%@\">%@</a>", c.links[0].url, c.links[0].label]));
+        assert(has(page, [NSString stringWithFormat:L(@"changelog.line"), L(@"changelog.author"), @"someone"]));
+        assert(has(page, @"<a href=\"https://github.com/someone/project\">github.com/someone/project</a>"));
+        assert(has(page, [NSString stringWithFormat:@"<a href=\"%@\">%@</a>", c.links[0].url, c.links[0].text]));
         assert([page rangeOfString:@"Name &lt;1.3.0&gt;"].location < [page rangeOfString:@"Name &lt;1.2.0&gt;"].location);
         assert(has(page, @"one language") && !has(page, @"older"));
         assert(has(page, @"<td>表格</td>") == zh && has(page, @"<img src=\"https://a/b.png\">") == !zh);

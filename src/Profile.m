@@ -236,6 +236,7 @@ typedef NS_ENUM(uint8_t, ErhaiSourceKind) {
 
 @interface ErhaiLink ()
 @property (nonatomic, copy) NSString *label;
+@property (nonatomic, copy) NSString *text;
 @property (nonatomic, copy) NSURL *url;
 @end
 
@@ -366,11 +367,12 @@ static NSArray<NSString *> *profileCandidates(void) {
     NSMutableArray<ErhaiLink *> *links = [NSMutableArray array];
     for (NSDictionary *l in [platform[@"links"] isKindOfClass:[NSArray class]] ? platform[@"links"] : @[]) {
         if (![l isKindOfClass:[NSDictionary class]]) continue;
-        warnUnknown(l, @[@"label", @"url"], @"a link");
+        warnUnknown(l, @[@"label", @"text", @"url"], @"a link");
         ErhaiLink *link = [[ErhaiLink alloc] init];
         link.label = stringValue(ErhaiLocalized(l[@"label"]));
+        link.text = stringValue(l[@"text"]);
         link.url = [NSURL URLWithString:stringValue(l[@"url"]) ?: @""];
-        if (link.label && [link.url.scheme isEqualToString:@"https"]) [links addObject:link];
+        if (link.label && link.text && [link.url.scheme isEqualToString:@"https"]) [links addObject:link];
     }
     _platformLinks = [links copy];
     NSString *directory = stringValue(platform[@"directory"]);

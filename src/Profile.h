@@ -42,6 +42,7 @@ typedef NS_ENUM(NSInteger, ErhaiNetLinkKind) {
 // A page of the platform elsewhere than on GitHub.
 @interface ErhaiLink : NSObject
 @property (nonatomic, readonly, copy) NSString *label;
+@property (nonatomic, readonly, copy) NSString *text;
 @property (nonatomic, readonly, copy) NSURL *url;
 @end
 

@@ -108,6 +108,9 @@
 "update.errorTitle" = "無法更新";
 
 "changelog.title" = "%@ 更新紀錄";
+"changelog.author" = "作者";
+"changelog.address" = "專案網址";
+"changelog.line" = "%@：%@";
 "changelog.loading" = "正在載入更新紀錄…";
 "changelog.emptyBody" = "此版本未提供更新說明。";
 "changelog.fetchFailed" = "無法連線至 GitHub Releases，請檢查網路後重試。";

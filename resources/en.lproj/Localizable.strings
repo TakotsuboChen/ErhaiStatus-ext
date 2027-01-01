@@ -108,6 +108,9 @@
 "update.errorTitle" = "Unable to Update";
 
 "changelog.title" = "%@ Release Notes";
+"changelog.author" = "Author";
+"changelog.address" = "Project";
+"changelog.line" = "%@: %@";
 "changelog.loading" = "Loading release notes…";
 "changelog.emptyBody" = "No release notes provided.";
 "changelog.fetchFailed" = "Unable to reach GitHub Releases. Check your network connection and try again.";

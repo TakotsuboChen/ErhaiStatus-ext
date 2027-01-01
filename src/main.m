@@ -957,7 +957,7 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
         }
         for (ErhaiLink *page in _profile.platformLinks) {
             text(@" · ");
-            link(page.label, page.url);
+            link([NSString stringWithFormat:@"%@ %@", page.label, page.text], page.url);
         }
         if (_profile.platformURL && _profile.noticesURL) text(@" · ");
         if (_profile.noticesURL) link(L(@"about.noticesLink"), _profile.noticesURL);

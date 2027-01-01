@@ -11,7 +11,7 @@
     directory: "/Library/Application Support/onepluspad-2pro-macos",
     // In the repository.
     upgrade: { en: "docs/INSTALL.en.md#upgrade", "zh-Hans": "docs/INSTALL.md#升级", "zh-Hant": "docs/INSTALL.md#升级" },
-    links: [{ label: { en: "Xiaohongshu @yzddmr6", "zh-Hans": "小红书 @yzddmr6", "zh-Hant": "小紅書 @yzddmr6" }, url: "https://xhslink.cn/o/7ioJZ8wAado" }],
+    links: [{ label: { en: "Xiaohongshu", "zh-Hans": "小红书", "zh-Hant": "小紅書" }, text: "@yzddmr6", url: "https://xhslink.cn/o/7ioJZ8wAado" }],
     // The image's LaunchAgent starts the app and upgrades replace it.
     manages_app: true,
   },

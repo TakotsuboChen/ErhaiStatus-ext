@@ -68,7 +68,7 @@ Describes the operating system or firmware project the device runs. Everything e
 | `github` | The project's GitHub repository, `owner/name`. The name is the project's name and the owner its author, shown in the panel's title row and in About; the author pill opens the project's page; updates and release notes come from the repository's Releases. |
 | `directory` | The directory of the installed release. The first line of `VERSION` is the version, optionally followed by `commit=<commit>`; `NOTICE` is linked as the third-party notices in About. With a version, the title row shows a version pill and the app checks for new versions of the project. |
 | `upgrade` | The path of the upgrade guide in the repository, with an anchor if needed, by language if needed, such as `docs/INSTALL.en.md#upgrade`. The Upgrade Guide button in the release notes window opens it. |
-| `links` | The project's other pages: an array whose items have a `label`, by language if needed, and a `url`, an `https` address. They are shown at the top of the release notes window and in About, after the project's page. |
+| `links` | The project's other pages: an array whose items have a `label`, by language if needed, a `text`, such as the account, and a `url`, an `https` address. They are shown at the top of the release notes window and in About, after the project's page. |
 | `manages_app` | `true` when the project installs, starts and updates ErhaiStatus: the panel then has no Open at Login, and the app does not check for its own new versions. |
 
 ## hardware

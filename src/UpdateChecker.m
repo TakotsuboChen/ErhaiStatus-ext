@@ -41,7 +41,6 @@ static NSString *const kPageStyle =
      "body{font:13px/1.6 -apple-system;margin:0;padding:16px 20px 20px;color:-apple-system-label;"
      "background:-apple-system-text-background;overflow-wrap:break-word}"
      "header{padding-bottom:12px;border-bottom:1px solid -apple-system-separator;color:-apple-system-secondary-label}"
-     "header b{display:block;font-size:15px;color:-apple-system-label}"
      "h2{font-size:17px;margin:20px 0 8px}h3{font-size:14px;margin:18px 0 6px}"
      "p{margin:8px 0}ul,ol{margin:8px 0;padding-left:20px}li{margin:4px 0}"
      "a{color:-apple-system-blue;text-decoration:none}a:hover{text-decoration:underline}"
@@ -326,16 +325,21 @@ static NSString *const kPageStyle =
                                                     : [NSString stringWithFormat:L(@"changelog.notFoundForVersion"), escaped(_currentVersion)]];
 }
 
-// The project, its author, its page and the links its profile adds, then the notes.
+// The title names the project; above the notes stand its author, its address and the links its profile adds, a line each.
 - (NSString *)page {
     NSString *address = [@"github.com/" stringByAppendingString:_repository];
-    NSMutableString *about = [NSMutableString stringWithFormat:L(@"about.author"), escaped(_repository.stringByDeletingLastPathComponent)];
-    [about appendFormat:@" · <a href=\"https://%@\">%@</a>", escaped(address), escaped(address)];
-    for (ErhaiLink *link in self.links) {
-        [about appendFormat:@" · <a href=\"%@\">%@</a>", escaped(link.url.absoluteString), escaped(link.label)];
-    }
-    return [NSString stringWithFormat:@"<!doctype html><meta charset=utf-8><style>%@</style><header><b>%@</b>%@</header>%@",
-                                      kPageStyle, escaped(_repository.lastPathComponent), about, [self notes]];
+    NSMutableString *about = [NSMutableString string];
+    void (^line)(NSString *, NSString *) = ^(NSString *label, NSString *value) {
+        [about appendFormat:@"<div>%@</div>", [NSString stringWithFormat:L(@"changelog.line"), escaped(label), value]];
+    };
+    NSString *(^anchor)(NSString *, NSString *) = ^(NSString *url, NSString *text) {
+        return [NSString stringWithFormat:@"<a href=\"%@\">%@</a>", escaped(url), escaped(text)];
+    };
+    line(L(@"changelog.author"), escaped(_repository.stringByDeletingLastPathComponent));
+    line(L(@"changelog.address"), anchor([@"https://" stringByAppendingString:address], address));
+    for (ErhaiLink *link in self.links) line(link.label, anchor(link.url.absoluteString, link.text));
+    return [NSString stringWithFormat:@"<!doctype html><meta charset=utf-8><style>%@</style><header>%@</header>%@",
+                                      kPageStyle, about, [self notes]];
 }
 
 - (void)refreshPanelText {
