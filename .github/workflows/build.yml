@@ -38,3 +38,9 @@ jobs:
           lipo -info build/ErhaiStatus.app/Contents/MacOS/ErhaiStatus
       - name: Test
         run: tests/run
+      - name: Upload app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ErhaiStatus-app
+          path: build/ErhaiStatus.app
+          retention-days: 7

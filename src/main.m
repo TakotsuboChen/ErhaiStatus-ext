@@ -6,6 +6,7 @@
 #import <IOKit/ps/IOPowerSources.h>
 #import <QuartzCore/QuartzCore.h>
 #import <ServiceManagement/ServiceManagement.h>
+#import "AutoBrightnessWakeGuard.h"
 #import "BootSwitch.h"
 #import "Controls.h"
 #import "MenuBarRenderer.h"
@@ -71,6 +72,7 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
     CFRunLoopSourceRef _limitedPowerSource;
 
     NSMenuItem *_updateMenuItem;
+    ErhaiAutoBrightnessWakeGuard *_autoBrightnessGuard;
     NSMenuItem *_toolUpdateMenuItem;
 }
 
@@ -107,6 +109,8 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
     NSDictionary *session = CFBridgingRelease(CGSessionCopyCurrentDictionary());
     _sessionActive = session ? [session[(__bridge NSString *)kCGSessionOnConsoleKey] boolValue] : YES;
     _screenAsleep = CGDisplayIsAsleep(CGMainDisplayID());
+    _autoBrightnessGuard = [[ErhaiAutoBrightnessWakeGuard alloc] init];
+    [_autoBrightnessGuard start];
     _barRenderer = [[ErhaiMenuBarRenderer alloc] init];
 
     // A development build, without a version, is not offered updates.
@@ -198,6 +202,7 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
 
 - (void)applicationWillTerminate:(NSNotification *)notification {
     (void)notification;
+    [_autoBrightnessGuard restoreImmediately];
     [self stopAllTimersAndPowerSources];
     if (_observedButton) {
         [_observedButton removeObserver:self forKeyPath:@"effectiveAppearance" context:kAppearanceKVOContext];
@@ -577,10 +582,10 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
     }
 }
 
-- (void)onScreenSleep:(NSNotification *)n   { (void)n; _screenAsleep = YES; [self updateActiveSubscriptions]; }
-- (void)onWillSleep:(NSNotification *)n     { (void)n; _screenAsleep = YES; [self updateActiveSubscriptions]; }
-- (void)onScreenWake:(NSNotification *)n    { (void)n; _screenAsleep = NO; [self resumeAfterWake]; }
-- (void)onDidWake:(NSNotification *)n       { (void)n; _screenAsleep = NO; [self resumeAfterWake]; }
+- (void)onScreenSleep:(NSNotification *)n   { (void)n; _screenAsleep = YES; [_autoBrightnessGuard prepareForSleep]; [self updateActiveSubscriptions]; }
+- (void)onWillSleep:(NSNotification *)n     { (void)n; _screenAsleep = YES; [_autoBrightnessGuard prepareForSleep]; [self updateActiveSubscriptions]; }
+- (void)onScreenWake:(NSNotification *)n    { (void)n; _screenAsleep = NO; [_autoBrightnessGuard scheduleRestoreAfterWake]; [self resumeAfterWake]; }
+- (void)onDidWake:(NSNotification *)n       { (void)n; _screenAsleep = NO; [_autoBrightnessGuard scheduleRestoreAfterWake]; [self resumeAfterWake]; }
 - (void)onSessionResign:(NSNotification *)n { (void)n; _sessionActive = NO; [self updateActiveSubscriptions]; }
 - (void)onSessionBecome:(NSNotification *)n { (void)n; _sessionActive = YES; [self resumeAfterWake]; }
 
