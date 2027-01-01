@@ -11,6 +11,9 @@
 - When the installed version of the platform did not start and the previous one runs, the panel and the release notes window say so; `fallback` in device profiles names where to read it.
 - The release notes window shows tables, pictures and links as GitHub does, and of notes in Chinese and English only the part in the system's language. Its head names the project, the author, the project's page and the other pages the profile lists under `links`. It is larger and no longer hides when the app goes to the background.
 - The panel has a Temperature card: CPU, GPU, body and battery side by side. The Customize page can turn it off. They used to be in several places, some only in the expanded panel.
+- The panel has the CPU and GPU temperatures and the fans' speeds of an Apple silicon Mac, and on any Mac the temperature, the health and the space of every NVMe drive; with several displays, each has its own row. Thanks to [@osyduck](https://github.com/osyduck) ([#10](https://github.com/yzddmr6/ErhaiStatus/pull/10)).
+- With `report` in the device profile, the More menu has Collect Problem Report. It puts the versions, the device's readings, what its drivers logged in the last hour and the last day's crashes of the graphics driver and the like into a text file on the desktop, strikes out the user's and the computer's name, the serial number and hardware addresses, and opens the file for you to read. The app does not send it.
+- An `iokit-level` control with a single level in the device profile is a plain switch. The example profile of the OnePlus Pad 2 Pro uses it for Bypass Power: while plugged in, the charger powers the tablet directly and the battery stays at its level, until it is unplugged. Thanks to [@janezhcn](https://github.com/janezhcn) for the idea ([#11](https://github.com/yzddmr6/ErhaiStatus/pull/11)).
 - The example profile of the OnePlus Pad 2 Pro can restart into the boot menu.
 
 ## 1.2.1
