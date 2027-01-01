@@ -14,7 +14,13 @@ static const NSTimeInterval kAutoCheckIntervalSec = 86400.0;
 @property (nonatomic, copy) NSString *name;
 @property (nonatomic, copy) NSString *body;
 @property (nonatomic, copy) NSString *htmlURL;
+@property (nonatomic) BOOL prerelease;
 @end
+
+static NSString *releaseHeading(ErhaiReleaseEntry *r) {
+    NSString *title = r.name.length > 0 ? r.name : r.tagName;
+    return r.prerelease ? [NSString stringWithFormat:@"%@ %@", title, L(@"changelog.prereleaseTag")] : title;
+}
 
 static NSString *stripLeadingV(NSString *tag) {
     if (tag.length > 1 && ([tag hasPrefix:@"v"] || [tag hasPrefix:@"V"])) {
@@ -116,6 +122,23 @@ static NSString *const kPageStyle =
     return _newerReleases.firstObject.displayVersion;
 }
 
+- (void)setIncludePrereleases:(BOOL)includePrereleases {
+    if (_includePrereleases == includePrereleases) return;
+    BOOL hadState = _hasFetched || _task != nil || _state != ErhaiUpdateStateIdle;
+    _includePrereleases = includePrereleases;
+    if (!hadState) return;
+    _hasFetched = NO;
+    _newerReleases = @[];
+    _currentRelease = nil;
+    _latestReleaseURL = nil;
+    [[NSUserDefaults standardUserDefaults] removeObjectForKey:_lastCheckKey];
+    if (_task) {
+        [_task cancel];
+        _task = nil;
+    }
+    [self setState:ErhaiUpdateStateIdle];
+}
+
 - (void)setState:(ErhaiUpdateState)state {
     _state = state;
     if (self.onStateChange) self.onStateChange();
@@ -141,8 +164,10 @@ static NSString *const kPageStyle =
     req.HTTPShouldHandleCookies = NO;
 
     __weak typeof(self) weakSelf = self;
-    _task = [_session dataTaskWithRequest:req
-                        completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+    __block __weak NSURLSessionDataTask *weakTask = nil;
+    NSURLSessionDataTask *task = [_session dataTaskWithRequest:req
+                           completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        if (error && error.code == NSURLErrorCancelled) return;
         NSHTTPURLResponse *http = [response isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse *)response : nil;
         NSArray *json = nil;
         if (!error && http.statusCode == 200 && data.length > 0) {
@@ -151,9 +176,13 @@ static NSString *const kPageStyle =
         }
         if (!json) NSLog(@"Release check failed: %@ (HTTP %ld)", error ?: @"unexpected response", (long)http.statusCode);
         dispatch_async(dispatch_get_main_queue(), ^{
-            [weakSelf handleReleasesJSON:json];
+            __strong typeof(self) strongSelf = weakSelf;
+            if (!strongSelf || strongSelf->_task != weakTask) return;
+            [strongSelf handleReleasesJSON:json];
         });
     }];
+    weakTask = task;
+    _task = task;
     [_task resume];
 }
 
@@ -172,6 +201,8 @@ static NSString *const kPageStyle =
         if (![item isKindOfClass:[NSDictionary class]]) continue;
         NSDictionary *dict = (NSDictionary *)item;
         if ([dict[@"draft"] isKindOfClass:[NSNumber class]] && [dict[@"draft"] boolValue]) continue;
+        BOOL isPrerelease = [dict[@"prerelease"] isKindOfClass:[NSNumber class]] && [dict[@"prerelease"] boolValue];
+        if (isPrerelease && !_includePrereleases) continue;
         NSString *tag = [dict[@"tag_name"] isKindOfClass:[NSString class]] ? dict[@"tag_name"] : nil;
         if (tag.length == 0) continue;
 
@@ -181,6 +212,7 @@ static NSString *const kPageStyle =
         entry.name = [dict[@"name"] isKindOfClass:[NSString class]] ? dict[@"name"] : tag;
         entry.body = [dict[@"body_html"] isKindOfClass:[NSString class]] ? dict[@"body_html"] : @"";
         entry.htmlURL = [dict[@"html_url"] isKindOfClass:[NSString class]] ? dict[@"html_url"] : _releasesURL;
+        entry.prerelease = isPrerelease;
 
         bool ok = false;
         int cmp = erhai_version_compare_strings(tag.UTF8String, curCStr, &ok);
@@ -316,7 +348,7 @@ static NSString *const kPageStyle =
     NSArray<ErhaiReleaseEntry *> *releases = _newerReleases.count ? _newerReleases : _currentRelease ? @[_currentRelease] : @[];
     NSMutableString *notes = [NSMutableString string];
     for (ErhaiReleaseEntry *r in releases) {
-        [notes appendFormat:@"<h2>%@</h2>", escaped(r.name.length ? r.name : r.tagName)];
+        [notes appendFormat:@"<h2>%@</h2>", escaped(releaseHeading(r))];
         if (r.body.length) [notes appendString:inAppLanguage(r.body)];
         else [notes appendFormat:@"<p>%@</p>", L(@"changelog.emptyBody")];
     }

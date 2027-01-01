@@ -16,6 +16,7 @@ typedef NS_ENUM(NSInteger, ErhaiUpdateState) {
 @interface ErhaiUpdateController : NSObject
 
 @property (nonatomic, readonly) ErhaiUpdateState state;
+@property (nonatomic) BOOL includePrereleases;
 @property (nonatomic, readonly, copy, nullable) NSString *latestAvailableVersion;
 @property (nonatomic, copy, nullable) void (^onStateChange)(void);
 // Updates to the newest release. While it is set and there is one, the panel offers it. Set before the panel shows.

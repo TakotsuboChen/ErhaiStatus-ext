@@ -188,3 +188,5 @@
 "report.button" = "Collect";
 "report.errorTitle" = "Unable to Collect a Problem Report";
 "report.head" = "Nothing of this was sent. Please read it before you attach it to an issue.";
+"cust.panel.prereleases" = "Include Prereleases";
+"changelog.prereleaseTag" = "[Pre-release]";

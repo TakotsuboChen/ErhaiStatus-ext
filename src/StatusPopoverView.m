@@ -1013,6 +1013,7 @@ static const ErhaiFlagBox kPanelBoxes[] = {
     { ErhaiFlagPanelTemps, @"cust.panel.temps" },
     { ErhaiFlagPanelBootSwitch, @"cust.panel.switch" },
     { ErhaiFlagExpandByDefault, @"cust.panel.expandDefault" },
+    { ErhaiFlagIncludePrereleases, @"cust.panel.prereleases" },
 };
 
 enum { kTempCpu, kTempGpu, kTempBody, kTempBattery, kTempCount };

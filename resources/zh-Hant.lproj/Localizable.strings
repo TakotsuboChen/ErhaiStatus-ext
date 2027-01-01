@@ -188,3 +188,5 @@
 "report.button" = "收集";
 "report.errorTitle" = "無法收集問題報告";
 "report.head" = "這份報告沒有傳送給任何人。附到 issue 之前，請先看一遍。";
+"cust.panel.prereleases" = "接收預發布更新";
+"changelog.prereleaseTag" = "[預發布]";
