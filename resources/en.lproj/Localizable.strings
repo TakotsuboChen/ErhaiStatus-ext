@@ -41,6 +41,12 @@
 "panel.power.kv.cell" = "Cell";
 "panel.power.kv.thermal" = "Thermal";
 
+"panel.temp.title" = "Temperature";
+"panel.temp.cpu" = "CPU";
+"panel.temp.gpu" = "GPU";
+"panel.temp.body" = "Body";
+"panel.temp.battery" = "Battery";
+
 "panel.hw.title" = "Hardware & System";
 
 "power.timeToFullMin" = "~%u min to full";
@@ -50,7 +56,6 @@
 "power.timeToEmptyHr" = "~%uh %um left";
 "power.timeToEmptyHrExact" = "~%uh left";
 
-"panel.thermal.withTemp" = "Thermal %@ · Batt %@";
 "panel.thermal.only" = "Thermal %@";
 "thermal.nominal" = "Normal";
 "thermal.fair" = "Fair";
@@ -81,6 +86,7 @@
 "cust.panel.compute" = "CPU & Memory";
 "cust.panel.network" = "Live Network";
 "cust.panel.power" = "Power & Thermal";
+"cust.panel.temps" = "Temperatures";
 "cust.panel.switch" = "Multi-OS Switch";
 "cust.panel.expandDefault" = "Expand All Parameters";
 
@@ -155,7 +161,6 @@
 "panel.power.val.batt" = "Batt %@";
 "panel.power.val.sys" = "Sys %@";
 "panel.power.val.limit" = "Cap %@";
-"panel.power.val.body" = "Body %@";
 "panel.hw.kv.gpu" = "GPU";
 "panel.hw.kv.display" = "Display";
 "panel.hw.kv.storage" = "Storage";

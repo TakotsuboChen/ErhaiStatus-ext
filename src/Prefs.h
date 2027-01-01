@@ -15,6 +15,7 @@ typedef NS_ENUM(NSUInteger, ErhaiFlag) {
     ErhaiFlagPanelCompute,
     ErhaiFlagPanelNetwork,
     ErhaiFlagPanelPower,
+    ErhaiFlagPanelTemps,
     ErhaiFlagPanelBootSwitch,
     ErhaiFlagExpandByDefault,
     ErhaiFlagReverseMouse,

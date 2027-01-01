@@ -513,12 +513,15 @@ static BOOL readLimit(ErhaiSource *source, double *value, NSUInteger index) {
 - (ErhaiPanelDetails)sampleDetails:(ErhaiDetail)what primaryInterface:(const char *)primaryIf {
     ErhaiPanelDetails out = {0};
     if ([_clusterFreq count]) out.available |= ErhaiAvailableClusterFreq;
-    if ([_cpuTemp count]) out.available |= ErhaiAvailableCpuTemp;
     if ([_speedLimit count]) out.available |= ErhaiAvailableSpeedLimit;
     if ([_gpuMaxFreq count]) out.available |= ErhaiAvailableGpuFreq;
 
     if (what & ErhaiDetailClusters) [self sampleClustersInto:&out];
-    if (what & ErhaiDetailCpuTemp) out.cpuTempValid = [_cpuTemp read:&out.cpuTempC];
+    if (what & ErhaiDetailTemps) {
+        out.cpuTempValid = [_cpuTemp read:&out.cpuTempC];
+        out.gpuTempValid = [_gpuTemp read:&out.gpuTempC];
+        out.skinTempValid = [_skinTemp read:&out.skinTempC];
+    }
     if (what & ErhaiDetailSpeedLimit) out.speedLimitValid = readLimit(_speedLimit, &out.speedLimitPct, 0);
 
     if (what & ErhaiDetailLoad) {
@@ -546,8 +549,6 @@ static BOOL readLimit(ErhaiSource *source, double *value, NSUInteger index) {
         if (!readLimit(_gpuLimitFreq, &out.gpuLimitMhz, 0)) out.gpuLimitMhz = 0.0;
         double irq = 0;
         out.gpuIrqActive = [_gpuIrq read:&irq] && irq != 0;
-        out.gpuTempValid = [_gpuTemp read:&out.gpuTempC];
-        out.skinTempValid = [_skinTemp read:&out.skinTempC];
 
         if (!_displayRead) [self readDisplay];
         out.displayValid = _displayValid;

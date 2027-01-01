@@ -41,6 +41,12 @@
 "panel.power.kv.cell" = "电芯采样";
 "panel.power.kv.thermal" = "温控";
 
+"panel.temp.title" = "温度";
+"panel.temp.cpu" = "CPU";
+"panel.temp.gpu" = "GPU";
+"panel.temp.body" = "机身";
+"panel.temp.battery" = "电池";
+
 "panel.hw.title" = "硬件与系统";
 
 "power.timeToFullMin" = "约 %u 分钟充满";
@@ -50,7 +56,6 @@
 "power.timeToEmptyHr" = "约 %u 小时 %u 分钟剩余";
 "power.timeToEmptyHrExact" = "约 %u 小时剩余";
 
-"panel.thermal.withTemp" = "温控%@ · 电池 %@";
 "panel.thermal.only" = "温控%@";
 "thermal.nominal" = "正常";
 "thermal.fair" = "偏高";
@@ -81,6 +86,7 @@
 "cust.panel.compute" = "CPU 与内存";
 "cust.panel.network" = "实时网速";
 "cust.panel.power" = "电源与温控";
+"cust.panel.temps" = "温度";
 "cust.panel.switch" = "多系统切换";
 "cust.panel.expandDefault" = "默认展开全部参数";
 
@@ -155,7 +161,6 @@
 "panel.power.val.batt" = "电芯 %@";
 "panel.power.val.sys" = "整机 %@";
 "panel.power.val.limit" = "限幅 %@";
-"panel.power.val.body" = "机身 %@";
 "panel.hw.kv.gpu" = "GPU";
 "panel.hw.kv.display" = "屏幕";
 "panel.hw.kv.storage" = "存储";

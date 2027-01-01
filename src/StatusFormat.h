@@ -257,6 +257,13 @@ static inline NSString *ErhaiJoin(NSArray<NSString *> *parts) {
     return [parts componentsJoinedByString:@" · "];
 }
 
+/* A name put into a sentence that sets it off with spaces, as Chinese does for Latin but not for Chinese. */
+static inline NSString *ErhaiNamed(NSString *format, NSString *name) {
+    NSString *s = [NSString stringWithFormat:format, name];
+    return [s stringByReplacingOccurrencesOfString:@"(?<=\\p{Han}) (?=\\p{Han})" withString:@""
+                                           options:NSRegularExpressionSearch range:NSMakeRange(0, s.length)];
+}
+
 /* A reading over its limit or total, in one unit. */
 static inline NSString *ErhaiRatio(NSString *value, NSString *limit, NSString *unit) {
     return [NSString stringWithFormat:@"%@ / %@ %@", value, limit, unit];

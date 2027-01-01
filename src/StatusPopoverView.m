@@ -22,6 +22,8 @@ enum {
     kListBottom = 4,
     kTileHeight = 88,
     kNetHeight = 78,
+    kTempHeight = 52,
+    kTempColumn = 54,
     kHardwareHeader = 33,
     kToggleHeight = 28,
     kControlDiameter = 38,
@@ -993,9 +995,12 @@ static const ErhaiFlagBox kPanelBoxes[] = {
     { ErhaiFlagPanelCompute, @"cust.panel.compute" },
     { ErhaiFlagPanelNetwork, @"cust.panel.network" },
     { ErhaiFlagPanelPower, @"cust.panel.power" },
+    { ErhaiFlagPanelTemps, @"cust.panel.temps" },
     { ErhaiFlagPanelBootSwitch, @"cust.panel.switch" },
     { ErhaiFlagExpandByDefault, @"cust.panel.expandDefault" },
 };
+
+enum { kTempCpu, kTempGpu, kTempBody, kTempBattery, kTempCount };
 
 @implementation ErhaiStatusPopoverController {
     ErhaiPanelModel *_model;
@@ -1010,7 +1015,6 @@ static const ErhaiFlagBox kPanelBoxes[] = {
     BOOL _batteryInstalled;
     ErhaiAvailable _available;
     NSString *_thermalState;
-    NSString *_batteryTemp;
 
     NSVisualEffectView *_effectView;
     ErhaiFlippedView *_container;
@@ -1077,6 +1081,10 @@ static const ErhaiFlagBox kPanelBoxes[] = {
     NSTextField *_powerWattsRow;
     NSTextField *_powerBatteryRow;
     NSTextField *_powerThermalRow;
+
+    ErhaiBentoCardView *_tempCard;
+    NSTextField *_tempNames[kTempCount];
+    NSTextField *_tempValues[kTempCount];
 
     ErhaiBentoCardView *_hwCard;
     ErhaiDetailList *_hwDetail;
@@ -1243,6 +1251,7 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
     [self buildComputeRow];
     [self buildNetCard];
     [self buildPowerCard];
+    [self buildTempCard];
     [self buildHardwareCard];
 
     _expandToggleBtn = [[ErhaiPillView alloc] initWithSize:ErhaiPillButton style:ErhaiPillStyleCard];
@@ -1375,6 +1384,21 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
     _powerBatteryRow = [_powerDetail addRow:L(@"panel.power.kv.battery")];
     _powerThermalRow = [_powerDetail addRow:L(@"panel.power.kv.thermal")];
     [_powerCard addSubview:_powerDetail];
+}
+
+- (void)buildTempCard {
+    _tempCard = [[ErhaiBentoCardView alloc] initWithFrame:NSZeroRect];
+    [_dashboardGroup addSubview:_tempCard];
+    addCardHeader(_tempCard, @"thermometer.medium", L(@"panel.temp.title"),
+                  kInnerWidth - kInset - kTempCount * kTempColumn - kTitleX, NULL);
+    NSArray<NSString *> *names = @[L(@"panel.temp.cpu"), L(@"panel.temp.gpu"), L(@"panel.temp.body"), L(@"panel.temp.battery")];
+    for (unsigned i = 0; i < kTempCount; ++i) {
+        _tempNames[i] = addLabel(_tempCard, captionFont(), [NSColor tertiaryLabelColor], NSTextAlignmentRight, NSZeroRect);
+        _tempNames[i].stringValue = names[i];
+        _tempValues[i] = addLabel(_tempCard, digitFont(13.0, NSFontWeightSemibold), [NSColor labelColor],
+                                  NSTextAlignmentRight, NSZeroRect);
+        _tempNames[i].hidden = _tempValues[i].hidden = YES;
+    }
 }
 
 - (void)buildHardwareCard {
@@ -1636,12 +1660,13 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
 
 - (CGFloat)layoutDashboard {
     ErhaiPrefs prefs = _store.prefs;
-    NSArray<NSView *> *cards = @[_computeRow, _netCard, _powerCard, _hwCard, _expandToggleBtn, _controlsCard,
+    NSArray<NSView *> *cards = @[_computeRow, _netCard, _powerCard, _tempCard, _hwCard, _expandToggleBtn, _controlsCard,
                                  _switchCard, _emptyHintCard];
-    CGFloat heights[8] = {
+    CGFloat heights[9] = {
         prefs.flags[ErhaiFlagPanelCompute] ? [self layoutComputeRow] : 0.0,
         prefs.flags[ErhaiFlagPanelNetwork] ? [self layoutNetCard] : 0.0,
         prefs.flags[ErhaiFlagPanelPower] ? [self layoutPowerCard] : 0.0,
+        prefs.flags[ErhaiFlagPanelTemps] ? [self layoutTempCard] : 0.0,
         _expanded ? [self layoutHardwareCard] : 0.0,
         [self layoutExpandToggle],
         [self layoutControlsCard],
@@ -1650,10 +1675,10 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
     };
     // The hint stands for the modules the Customize page turns on and off.
     BOOL anyCard = NO;
-    for (unsigned i = 0; i < 7; ++i) anyCard |= (i < 4 || i == 6) && heights[i] > 0.0;
-    if (!anyCard) heights[7] = [self layoutEmptyHint];
+    for (unsigned i = 0; i < 8; ++i) anyCard |= (i < 5 || i == 7) && heights[i] > 0.0;
+    if (!anyCard) heights[8] = [self layoutEmptyHint];
     CGFloat y = 0.0;
-    for (unsigned i = 0; i < 8; ++i) {
+    for (unsigned i = 0; i < 9; ++i) {
         cards[i].hidden = heights[i] <= 0.0;
         if (cards[i].hidden) continue;
         if (y > 0.0) y += kGap;
@@ -1689,12 +1714,6 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
     return [self heightWithDetail:_netDetail base:kNetHeight width:kInnerWidth];
 }
 
-// Expanded, the battery's temperature is in its own row.
-- (NSString *)thermalSummary {
-    return !_expanded && _batteryTemp ? [NSString stringWithFormat:L(@"panel.thermal.withTemp"), _thermalState, _batteryTemp]
-                                      : [NSString stringWithFormat:L(@"panel.thermal.only"), _thermalState ?: @""];
-}
-
 // The battery's bar and time row, or for a Mac without a battery only the thermal row.
 - (CGFloat)layoutPowerCard {
     CGFloat right = kInnerWidth - kInset;
@@ -1703,12 +1722,24 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
     _powerBadgePill.frame = NSMakeRect(right - badgeW, 11.0, badgeW, 16.0);
     _powerStateLabel.frame = NSMakeRect(34.0, 10.0, NSMinX(_powerBadgePill.frame) - 4.0 - 34.0, 18.0);
     CGFloat rowY = _batteryInstalled ? 53.0 : 36.0;
-    _thermalLabel.stringValue = [self thermalSummary];
+    _thermalLabel.stringValue = [NSString stringWithFormat:L(@"panel.thermal.only"), _thermalState ?: @""];
     CGFloat thW = MIN(labelWidth(_thermalLabel, _thermalLabel.stringValue), kInnerWidth / 2.0);
     _thermalLabel.frame = NSMakeRect(right - thW, rowY, thW, 16.0);
     _thermalDot.frame = NSMakeRect(NSMinX(_thermalLabel.frame) - 9.0, rowY + 4.5, 6.5, 6.5);
     _powerTimeLabel.frame = NSMakeRect(kInset, rowY, NSMinX(_thermalDot.frame) - 4.0 - kInset, 16.0);
     return [self heightWithDetail:_powerDetail base:rowY + 27.0 width:kInnerWidth];
+}
+
+// A column per reading there is, against the right edge.
+- (CGFloat)layoutTempCard {
+    CGFloat right = kInnerWidth - kInset;
+    for (unsigned i = kTempCount; i-- > 0;) {
+        if (_tempValues[i].hidden) continue;
+        _tempNames[i].frame = NSMakeRect(right - kTempColumn, 11.0, kTempColumn, 14.0);
+        _tempValues[i].frame = NSMakeRect(right - kTempColumn, 25.0, kTempColumn, 18.0);
+        right -= kTempColumn;
+    }
+    return right < kInnerWidth - kInset ? kTempHeight : 0.0;
 }
 
 - (CGFloat)layoutHardwareCard {
@@ -1790,9 +1821,9 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
     if (prefs.flags[ErhaiFlagPanelCompute]) {
         d |= ErhaiDetailMemory;
         if ((available & ErhaiAvailableClusterFreq) || _expanded) d |= ErhaiDetailClusters;
-        if (available & ErhaiAvailableCpuTemp) d |= ErhaiDetailCpuTemp;
         if (_expanded) d |= ErhaiDetailLoad;
     }
+    if (prefs.flags[ErhaiFlagPanelTemps]) d |= ErhaiDetailTemps;
     if (_expanded) {
         d |= ErhaiDetailHardware;
         if (prefs.flags[ErhaiFlagPanelNetwork]) d |= ErhaiDetailAddresses;
@@ -1906,7 +1937,7 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
         if (!target.button || _bootButtons[target.identifier]) continue;
         ErhaiPillView *b = [[ErhaiPillView alloc] initWithSize:ErhaiPillButton style:ErhaiPillStyleNeutral];
         b.symbolName = target.symbol;
-        b.text = [NSString stringWithFormat:L(@"panel.switch.restartTo"), target.label];
+        b.text = ErhaiNamed(L(@"panel.switch.restartTo"), target.label);
         b.onAction = ^{ [weakSelf.delegate popoverRequestBoot:target]; };
         _bootButtons[target.identifier] = b;
         [_switchCard addSubview:b];
@@ -1943,6 +1974,7 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
     reshape |= [self refreshMemory:mem details:details];
     reshape |= [self refreshNetwork:net details:details rx:rxHistory tx:txHistory count:netCount];
     reshape |= [self refreshPower:power details:details thermalState:thermalState];
+    reshape |= [self refreshTemps:details power:power];
     reshape |= [self refreshHardware:details];
     if (reshape) [self relayout];
 }
@@ -1962,7 +1994,6 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
     NSMutableArray<NSString *> *footer = [NSMutableArray array];
     if (ghz.count) [footer addObject:[ErhaiJoin(ghz) stringByAppendingString:@" GHz"]];
     else if (cpu.valid) [footer addObject:split];
-    if (details.cpuTempValid) [footer addObject:ErhaiTemp(details.cpuTempC)];
     setText(_cpuFreqLabel, footer.count ? ErhaiJoin(footer) : @"--");
 
     BOOL reshape = [_cpuDetail setValue:details.loadValid ? ErhaiLoad(details.load) : @"--" ofRow:_cpuLoadRow];
@@ -2052,15 +2083,12 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
     _batteryInstalled = battery;
     NSString *state = thermalText(thermalState);
     _thermalDot.dotColor = levelColor(thermalLevel(thermalState));
+    BOOL relayoutCard = ![_thermalState isEqualToString:state];
     _thermalState = state;
-    _batteryTemp = power.valid && power.temperatureValid ? ErhaiTemp(power.temperatureC) : nil;
-    BOOL relayoutCard = ![_thermalLabel.stringValue isEqualToString:[self thermalSummary]];
 
     NSMutableArray<NSString *> *thermal = [NSMutableArray arrayWithObject:state];
     if (details.speedLimitValid) [thermal addObject:[NSString stringWithFormat:L(@"panel.power.val.limit"),
                                                      ErhaiPercent(details.speedLimitPct)]];
-    if (details.skinTempValid) [thermal addObject:[NSString stringWithFormat:L(@"panel.power.val.body"),
-                                                   ErhaiTemp(details.skinTempC)]];
     reshape |= [_powerDetail setValue:ErhaiJoin(thermal) ofRow:_powerThermalRow];
 
     if (!power.valid) {
@@ -2146,10 +2174,25 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
     if (power.healthValid) [health addObject:[NSString stringWithFormat:L(@"panel.power.val.health"),
                                               ErhaiPercent(power.healthPct)]];
     if (power.cyclesValid) [health addObject:[NSString stringWithFormat:L(@"panel.power.val.cycles"), power.cycleCount]];
-    if (power.temperatureValid) [health addObject:ErhaiTemp(power.temperatureC)];
     reshape |= [_powerDetail setValue:power.batteryInstalled && health.count ? ErhaiJoin(health) : nil
                                 ofRow:_powerBatteryRow];
     if (relayoutCard && !reshape && !_powerCard.hidden) [self layoutPowerCard];
+    return reshape;
+}
+
+- (BOOL)refreshTemps:(ErhaiPanelDetails)details power:(ErhaiPowerSample)power {
+    const struct { BOOL valid; double celsius; } readings[kTempCount] = {
+        [kTempCpu] = { details.cpuTempValid, details.cpuTempC },
+        [kTempGpu] = { details.gpuTempValid, details.gpuTempC },
+        [kTempBody] = { details.skinTempValid, details.skinTempC },
+        [kTempBattery] = { power.valid && power.batteryInstalled && power.temperatureValid, power.temperatureC },
+    };
+    BOOL reshape = NO;
+    for (unsigned i = 0; i < kTempCount; ++i) {
+        if (readings[i].valid) setText(_tempValues[i], ErhaiTemp(readings[i].celsius));
+        reshape |= _tempValues[i].hidden == readings[i].valid;
+        _tempNames[i].hidden = _tempValues[i].hidden = !readings[i].valid;
+    }
     return reshape;
 }
 
@@ -2164,7 +2207,6 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
             [parts addObject:limited ? ErhaiRatio(ErhaiMHz(details.gpuLimitMhz), ErhaiMHz(details.gpuMaxMhz), @"MHz")
                                      : [ErhaiMHz(details.gpuMaxMhz) stringByAppendingString:@" MHz"]];
         }
-        if (details.gpuTempValid) [parts addObject:ErhaiTemp(details.gpuTempC)];
         if (details.gpuIrqActive) [parts addObject:@"IRQ"];
         gpu = ErhaiJoin(parts);
     }

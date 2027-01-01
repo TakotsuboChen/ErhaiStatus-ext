@@ -39,6 +39,9 @@ static ErhaiStatusPopoverController *panel(ErhaiProfile *profile, BOOL expanded)
     return c;
 }
 
+// Which of the CPU, GPU, body and battery temperatures there are, a bit each.
+static unsigned gTemps = 0xf;
+
 static void feed(ErhaiStatusPopoverController *c, double totalGiB, double swapGiB, int pressure) {
     const uint64_t gib = 1ULL << 30;
     double history[kErhaiSparklineCap] = { 10, 20, 15, 30, 25, 23 };
@@ -47,13 +50,12 @@ static void feed(ErhaiStatusPopoverController *c, double totalGiB, double swapGi
     ErhaiMemSample mem = { .valid = YES, .totalBytes = total, .usedBytes = total / 1000 * 999,
                            .appBytes = total / 10 * 7, .wiredBytes = total / 10 * 2, .compressedBytes = total / 10,
                            .usedPercent = 99.9 };
-    ErhaiPanelDetails d = { .available = ErhaiAvailableClusterFreq | ErhaiAvailableCpuTemp | ErhaiAvailableSpeedLimit |
-                                         ErhaiAvailableGpuFreq,
-                            .clusterCount = 2, .cpuTempValid = YES, .cpuTempC = 45, .speedLimitValid = YES,
+    ErhaiPanelDetails d = { .available = ErhaiAvailableClusterFreq | ErhaiAvailableSpeedLimit | ErhaiAvailableGpuFreq,
+                            .clusterCount = 2, .cpuTempValid = gTemps & 1, .cpuTempC = 45, .speedLimitValid = YES,
                             .speedLimitPct = 100, .loadValid = YES, .load = { 11.5, 1.2, 0.9 }, .swapValid = YES,
                             .swapUsedBytes = (uint64_t)(swapGiB * gib), .pressureValid = YES,
                             .pressureLevel = pressure, .addressInterface = "en10", .address = "192.168.177.200",
-                            .gpuIrqActive = YES, .gpuTempValid = YES, .gpuTempC = 105, .skinTempValid = YES,
+                            .gpuIrqActive = YES, .gpuTempValid = (gTemps >> 1) & 1, .gpuTempC = 105, .skinTempValid = (gTemps >> 2) & 1,
                             .skinTempC = 55, .gpuFreqValid = YES, .gpuMaxMhz = 1100, .gpuLimitMhz = 900,
                             .displayValid = YES, .displayWidthPx = 2800, .displayHeightPx = 2000,
                             .displayRefreshHz = 144, .brightnessValid = YES, .brightnessPct = 100,
@@ -65,7 +67,7 @@ static void feed(ErhaiStatusPopoverController *c, double totalGiB, double swapGi
                            .rxBytesPerSec = 1258291, .txBytesPerSec = 30720, .totalRxPackets = 123456789,
                            .totalTxPackets = 98765432, .totalErrors = 12345 };
     ErhaiPowerSample p = { .valid = YES, .batteryInstalled = YES, .online = YES, .charging = YES, .percent = 76,
-                           .temperatureC = 32, .temperatureValid = YES, .timeToFullMin = 125,
+                           .temperatureC = 32, .temperatureValid = (gTemps >> 3) & 1, .timeToFullMin = 125,
                            .adapterDescription = "PD 3.0 USB-C Power Adapter", .healthValid = YES, .healthPct = 100,
                            .cyclesValid = YES, .cycleCount = 1500, .inputMv = 11000, .inputMa = 5900,
                            .inputW = 65, .loadW = 15, .batteryW = 50, .fastCharging = YES };
@@ -135,8 +137,8 @@ static void testLayout(ErhaiProfile *profile) {
     for (int expanded = 0; expanded < 2; ++expanded) {
         ErhaiStatusPopoverController *c = panel(profile, expanded);
         feed(c, 16, 0, 1);
-        NSMutableArray<NSString *> *order = [@[@"computeRow", @"netCard", @"powerCard", @"hwCard", @"expandToggleBtn",
-                                               @"controlsCard", @"switchCard"] mutableCopy];
+        NSMutableArray<NSString *> *order = [@[@"computeRow", @"netCard", @"powerCard", @"tempCard", @"hwCard",
+                                               @"expandToggleBtn", @"controlsCard", @"switchCard"] mutableCopy];
         if (!expanded) [order removeObject:@"hwCard"];
         CGFloat y = 0.0;
         for (NSString *name in order) {
@@ -162,7 +164,7 @@ static void testLayout(ErhaiProfile *profile) {
             assert(list.hidden == !expanded);
             assertRows(list, card);
         }
-        for (NSString *name in @[@"controlsCard", @"switchCard"]) {
+        for (NSString *name in @[@"tempCard", @"controlsCard", @"switchCard"]) {
             NSView *card = [c valueForKey:name];
             for (NSView *button in card.subviews) {
                 if (!button.hidden) assertInside(button, card);
@@ -175,6 +177,58 @@ static void testLayout(ErhaiProfile *profile) {
         assert(NSMinX(version.frame) > NSMaxX(title.frame) && NSMaxX(version.frame) < NSMinX(more.frame));
         assert(NSMinX(author.frame) > NSMaxX(os.frame) && NSMaxX(author.frame) < NSMinX(more.frame));
     }
+}
+
+static NSTextField *labelNamed(NSView *view, NSString *text) {
+    for (NSView *sub in view.subviews) {
+        if ([sub isKindOfClass:[NSTextField class]] && [((NSTextField *)sub).stringValue isEqualToString:text]) return (NSTextField *)sub;
+    }
+    return nil;
+}
+
+// Every combination of readings: a column for each there is, against the right edge, none for another, and no card without any.
+// The card's switch also stops its sources from being read.
+static void testTemperatures(ErhaiProfile *profile) {
+    ErhaiStatusPopoverController *c = panel(profile, NO);
+    NSArray<NSString *> *names = @[@"panel.temp.cpu", @"panel.temp.gpu", @"panel.temp.body", @"panel.temp.battery"];
+    NSArray<NSString *> *values = @[@"45°C", @"105°C", @"55°C", @"32°C"];
+    NSView *card = [c valueForKey:@"tempCard"];
+    for (gTemps = 0; gTemps <= 0xf; ++gTemps) {
+        feed(c, 16, 0, 1);
+        assert(card.hidden == (gTemps == 0));
+        CGFloat right = 324.0;
+        for (NSUInteger i = names.count; i-- > 0;) {
+            NSTextField *name = labelNamed(card, L(names[i])), *value = labelNamed(card, values[i]);
+            BOOL there = (gTemps >> i) & 1;
+            assert(name && name.hidden == !there);
+            if (!there) continue;
+            assert(value && !value.hidden && NSMaxX(name.frame) == right && NSMaxX(value.frame) == right);
+            right = NSMinX(name.frame);
+        }
+        assert(truncated(card) == 0);
+    }
+    gTemps = 0xf;
+
+    assert([c detailsNeeded] & ErhaiDetailTemps);
+    ErhaiPrefStore *off = [[ErhaiPrefStore alloc] initWithProfileDefaults:@{ @"ShowPanelTemps": @NO }];
+    ErhaiStatusPopoverController *without = [[ErhaiStatusPopoverController alloc] initWithModel:model(profile, off) store:off];
+    (void)without.view;
+    feed(without, 16, 0, 1);
+    assert(((NSView *)[without valueForKey:@"tempCard"]).hidden && !([without detailsNeeded] & ErhaiDetailTemps));
+}
+
+// The buttons a profile's targets have, their text whole in every language, without a space inside Chinese.
+static void testBootButtons(ErhaiProfile *profile) {
+    ErhaiStatusPopoverController *c = panel(profile, NO);
+    NSDictionary<NSString *, NSView *> *buttons = [c valueForKey:@"bootButtons"];
+    assert([[NSSet setWithArray:buttons.allKeys] isEqual:([NSSet setWithObjects:@"linux", @"android", @"fastboot", @"menu", nil])]);
+    for (NSString *identifier in buttons) {
+        NSView *b = buttons[identifier];
+        assert([[b valueForKey:@"fittedWidth"] doubleValue] - 2.0 * [[b valueForKey:@"padding"] doubleValue] <= 152.0 - 12.0);
+    }
+    NSString *menu = [buttons[@"menu"] valueForKey:@"text"];
+    assert(([@[@"Restart to Boot Menu", @"重启到启动菜单", @"重啟到啟動選單"] containsObject:menu]));
+    assert([[buttons[@"linux"] valueForKey:@"text"] hasSuffix:@" Ubuntu"]);
 }
 
 @interface FakeLevelControl : ErhaiControl
@@ -341,8 +395,8 @@ int main(void) {
         // Run with -ProfilePath naming a profile with a boot switch and controls, and the localizations beside the binary.
         assert(![NSLocalizedString(@"panel.cpu.title", nil) isEqualToString:@"panel.cpu.title"]);
         ErhaiProfile *profile = [ErhaiProfile load];
-        assert(profile.bootSwitch && profile.controls.count == 2);
-        assert([profile.controls[1].levels isEqual:(@[@100, @300, @600, @1000])]);
+        assert(profile.bootSwitch && profile.controls.count == 3);
+        assert([profile.controls[2].levels isEqual:(@[@100, @300, @600, @1000])]);
 
         ErhaiPrefStore *prefs = store(NO, YES);
         ErhaiStatusPopoverController *controller = [[ErhaiStatusPopoverController alloc]
@@ -386,6 +440,8 @@ int main(void) {
 
         testNothingTruncated(profile);
         testLayout(profile);
+        testTemperatures(profile);
+        testBootButtons(profile);
         testLevels(profile);
         testMaxHeightAndScroll(profile);
     }

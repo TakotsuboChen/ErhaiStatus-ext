@@ -16,6 +16,7 @@ static const struct {
     [ErhaiFlagPanelCompute] = { @"ShowPanelCompute", YES },
     [ErhaiFlagPanelNetwork] = { @"ShowPanelNetwork", YES },
     [ErhaiFlagPanelPower] = { @"ShowPanelPower", YES },
+    [ErhaiFlagPanelTemps] = { @"ShowPanelTemps", YES },
     [ErhaiFlagPanelBootSwitch] = { @"ShowPanelBootSwitch", YES },
     [ErhaiFlagExpandByDefault] = { @"ExpandAllDetails", NO },
     [ErhaiFlagReverseMouse] = { @"ReverseMouseScroll", NO },

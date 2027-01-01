@@ -49,7 +49,7 @@ typedef struct {
 // What a details sample reads; the panel asks only for what it shows.
 typedef NS_OPTIONS(uint32_t, ErhaiDetail) {
     ErhaiDetailClusters = 1u << 0,
-    ErhaiDetailCpuTemp = 1u << 1,
+    ErhaiDetailTemps = 1u << 1,
     ErhaiDetailMemory = 1u << 2,
     ErhaiDetailLoad = 1u << 3,
     ErhaiDetailAddresses = 1u << 4,
@@ -60,9 +60,8 @@ typedef NS_OPTIONS(uint32_t, ErhaiDetail) {
 // Profile sources found on this machine; a configured source that is not found hides what it feeds.
 typedef NS_OPTIONS(uint32_t, ErhaiAvailable) {
     ErhaiAvailableClusterFreq = 1u << 0,
-    ErhaiAvailableCpuTemp = 1u << 1,
-    ErhaiAvailableSpeedLimit = 1u << 2,
-    ErhaiAvailableGpuFreq = 1u << 3,
+    ErhaiAvailableSpeedLimit = 1u << 1,
+    ErhaiAvailableGpuFreq = 1u << 2,
 };
 
 // The panel's details, sampled while it shows them.
@@ -72,6 +71,10 @@ typedef struct {
     ErhaiClusterInfo clusters[kErhaiMaxClusters];
     BOOL cpuTempValid;
     double cpuTempC;
+    BOOL gpuTempValid;
+    double gpuTempC;
+    BOOL skinTempValid;
+    double skinTempC;
     BOOL speedLimitValid;
     double speedLimitPct;
     BOOL loadValid;
@@ -86,10 +89,6 @@ typedef struct {
     char address[16];
 
     BOOL gpuIrqActive;
-    BOOL gpuTempValid;
-    double gpuTempC;
-    BOOL skinTempValid;
-    double skinTempC;
     BOOL gpuFreqValid;
     double gpuMaxMhz;
     double gpuLimitMhz;   // the clock the GPU may run at now; 0 when not limited
