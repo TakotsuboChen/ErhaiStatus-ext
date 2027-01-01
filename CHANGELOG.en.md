@@ -15,6 +15,7 @@
 - With `report` in the device profile, the More menu has Collect Problem Report. It puts the versions, the device's readings, what its drivers logged in the last hour and the last day's crashes of the graphics driver and the like into a text file on the desktop, strikes out the user's and the computer's name, the serial number and hardware addresses, and opens the file for you to read. The app does not send it.
 - An `iokit-level` control with a single level in the device profile is a plain switch. The example profile of the OnePlus Pad 2 Pro uses it for Bypass Power: while plugged in, the charger powers the tablet directly and the battery stays at its level, until it is unplugged. Thanks to [@janezhcn](https://github.com/janezhcn) for the idea ([#11](https://github.com/yzddmr6/ErhaiStatus/pull/11)).
 - The example profile of the OnePlus Pad 2 Pro can restart into the boot menu.
+- The panel stays open until a click elsewhere or on its icon. It used to close at once when another application took the front, as Steam does.
 
 ## 1.2.1
 

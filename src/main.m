@@ -22,6 +22,24 @@
 static void limitedPowerCallback(void *context);
 static void *kAppearanceKVOContext = &kAppearanceKVOContext;
 
+// Clear, under the open panel: a click on it closes the panel.
+@interface OutsideView : NSView
+@property (nonatomic, weak) NSPopover *popover;
+@end
+
+@implementation OutsideView
+- (BOOL)acceptsFirstMouse:(NSEvent *)event {
+    (void)event;
+    return YES;
+}
+- (void)mouseDown:(NSEvent *)event {
+    [self.popover performClose:event];
+}
+- (void)rightMouseDown:(NSEvent *)event {
+    [self.popover performClose:event];
+}
+@end
+
 @interface ErhaiStatusApp : NSObject <NSApplicationDelegate, NSPopoverDelegate, ErhaiStatusPopoverDelegate>
 @property (nonatomic, strong) NSStatusItem *statusItem;
 @property (nonatomic, strong) NSPopover *popover;
@@ -62,6 +80,8 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
     unsigned _netHistoryCount;
 
     BOOL _popoverOpen;
+    NSPanel *_outside; // under the open panel, all of the screen but the menu bar
+    id _clicks;
     BOOL _screenAsleep;
     BOOL _sessionActive;
     uint64_t _lastPopoverCloseTick;
@@ -189,10 +209,8 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
     [_launchOpenTimer invalidate];
     _launchOpenTimer = nil;
     if (!ready || self.popover.shown) return;
-    self.popover.behavior = NSPopoverBehaviorApplicationDefined;
     self.popover.animates = NO;
-    [NSApp activateIgnoringOtherApps:YES];
-    [self.popover showRelativeToRect:btn.bounds ofView:btn preferredEdge:NSRectEdgeMinY];
+    [self showPopover];
     self.popover.animates = YES;
 }
 
@@ -266,7 +284,7 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
     [btn sendActionOn:(NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown)];
 
     self.popover = [[NSPopover alloc] init];
-    self.popover.behavior = NSPopoverBehaviorTransient;
+    self.popover.behavior = NSPopoverBehaviorApplicationDefined;
     self.popover.animates = YES;
     self.popover.delegate = self;
     self.popover.contentViewController = _popoverController;
@@ -668,8 +686,6 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
     NSStatusBarButton *btn = self.statusItem.button;
     if (!btn) return;
 
-    self.popover.behavior = NSPopoverBehaviorTransient;
-
     NSEvent *ev = [NSApp currentEvent];
     BOOL isRightClick = ev.type == NSEventTypeRightMouseDown ||
                         (ev.type == NSEventTypeLeftMouseDown && (ev.modifierFlags & NSEventModifierFlagControl));
@@ -689,9 +705,44 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
             (nowTick - _lastPopoverCloseTick) < 150000000ULL) {
             return;
         }
-        [NSApp activateIgnoringOtherApps:YES];
-        [self.popover showRelativeToRect:btn.bounds ofView:btn preferredEdge:NSRectEdgeMinY];
+        [self showPopover];
     }
+}
+
+// It stays until a click elsewhere or on its icon. A transient popover also closes when another application comes to the front, and some
+// take the front back by themselves as soon as the menu bar is touched. A finger elsewhere is an event of the application under it alone,
+// so that a clear window lies under the panel for it; the monitor sees a mouse in the menu bar.
+- (void)showPopover {
+    NSStatusBarButton *btn = self.statusItem.button;
+    NSScreen *screen = btn.window.screen ?: NSScreen.mainScreen;
+    if (!_outside) {
+        _outside = [[NSPanel alloc] initWithContentRect:NSZeroRect styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
+                                                backing:NSBackingStoreBuffered defer:YES];
+        OutsideView *view = [[OutsideView alloc] initWithFrame:NSZeroRect];
+        view.popover = self.popover;
+        _outside.contentView = view;
+        _outside.backgroundColor = NSColor.clearColor;
+        _outside.opaque = NO;
+        _outside.ignoresMouseEvents = NO;
+        _outside.hidesOnDeactivate = NO;
+        _outside.collectionBehavior = NSWindowCollectionBehaviorCanJoinAllSpaces | NSWindowCollectionBehaviorFullScreenAuxiliary |
+                                      NSWindowCollectionBehaviorStationary | NSWindowCollectionBehaviorIgnoresCycle;
+    }
+    NSRect below = screen.frame;
+    below.size.height = NSMaxY(screen.visibleFrame) - NSMinY(below);
+    [_outside setFrame:below display:NO];
+    [NSApp activateIgnoringOtherApps:YES];
+    if (!_clicks) {
+        __weak typeof(self) weakSelf = self;
+        _clicks = [NSEvent addGlobalMonitorForEventsMatchingMask:NSEventMaskLeftMouseDown | NSEventMaskRightMouseDown handler:^(NSEvent *event) {
+            (void)event;
+            [weakSelf.popover performClose:nil];
+        }];
+    }
+    [self.popover showRelativeToRect:btn.bounds ofView:btn preferredEdge:NSRectEdgeMinY];
+    NSWindow *panel = self.popover.contentViewController.view.window;
+    _outside.level = panel.level;
+    [_outside orderWindow:NSWindowBelow relativeTo:panel.windowNumber];
 }
 
 - (void)popoverWillShow:(NSNotification *)notification {
@@ -711,6 +762,9 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
 - (void)popoverDidClose:(NSNotification *)notification {
     (void)notification;
     _popoverOpen = NO;
+    [_outside orderOut:nil];
+    [NSEvent removeMonitor:_clicks];
+    _clicks = nil;
     _lastPopoverCloseTick = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
     if (_popoverController.isCustomizeMode) {
         _popoverController.customizeMode = NO;
@@ -849,8 +903,7 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
     if (!btn) return;
     _popoverController.customizeMode = YES;
     if (!self.popover.shown) {
-        [NSApp activateIgnoringOtherApps:YES];
-        [self.popover showRelativeToRect:btn.bounds ofView:btn preferredEdge:NSRectEdgeMinY];
+        [self showPopover];
     }
 }
 

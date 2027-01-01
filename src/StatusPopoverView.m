@@ -1156,6 +1156,11 @@ typedef struct {
     return self;
 }
 
+// Escape.
+- (void)cancelOperation:(id)sender {
+    [self.owningPopover performClose:sender];
+}
+
 - (void)loadView {
     NSRect initRect = NSMakeRect(0, 0, kPopoverWidth, 430.0);
     _effectView = [[NSVisualEffectView alloc] initWithFrame:initRect];
