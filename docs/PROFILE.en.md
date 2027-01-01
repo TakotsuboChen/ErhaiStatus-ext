@@ -125,7 +125,7 @@ An array of switches, shown among the panel's quick controls and optionally as t
 | `iokit` | The driver's IOKit class, which must let the logged-in user set its properties. |
 | `set` | The property a request is written to: a level's value, or 0 for off. |
 | `level` | The property that holds the value now, 0 for off. The panel shows only what it reads here. The driver sends `kIOMessageServicePropertyChange` when it changes. |
-| `levels` | The levels to choose from, positive integers from low to high. |
+| `levels` | The levels to choose from, positive integers from low to high. With only one, the control is a plain switch and shows neither a strength nor levels. |
 
 An entry without `id`, `label` or a key its kind needs is ignored; `invert` and `notify` of `preference-toggle` are optional.
 

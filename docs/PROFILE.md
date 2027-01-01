@@ -125,7 +125,7 @@ App 启动时读一次配置，按下面的顺序取第一个能读到、`schema
 | `iokit` | 驱动的 IOKit 类。它要允许当前登录的用户设置属性。 |
 | `set` | 写入请求的属性名：档位的值，0 为关。 |
 | `level` | 读出当前值的属性名，0 为关。面板只显示这里读到的值。驱动在它变化时发出 `kIOMessageServicePropertyChange`。 |
-| `levels` | 可选的档位，从低到高的正整数。 |
+| `levels` | 可选的档位，从低到高的正整数。只写一个时是普通开关，不显示强度和档位。 |
 
 缺 `id`、`label` 或该种类必需的键的项会被忽略；`preference-toggle` 的 `invert` 和 `notify` 可以不写。
 

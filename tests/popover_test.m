@@ -355,7 +355,7 @@ static NSSegmentedControl *segments(NSView *view) {
 }
 
 // The levels show only while the control is on and grow the card by their row; the selection follows the level the
-// device reports, and is empty at a level that is not offered.
+// device reports, and is empty at a level that is not offered. A control with one level, the profile's last, is a plain switch.
 static void testLevels(ErhaiProfile *profile) {
     FakeLevelControl *torch = [[FakeLevelControl alloc] init];
     ErhaiPrefStore *prefs = store(NO, YES);
@@ -366,6 +366,7 @@ static void testLevels(ErhaiProfile *profile) {
     NSView *card = [c valueForKey:@"controlsCard"];
     CGFloat off = NSHeight(card.frame);
     assert(!segments(card));
+    assert([[NSSet setWithArray:[[c valueForKey:@"levelRows"] allKeys]] isEqual:([NSSet setWithObjects:@"torch", @"lamp", nil])]);
 
     torch.level = 600;
     [c updateControls];
@@ -494,8 +495,8 @@ int main(void) {
         // Run with -ProfilePath naming a profile with a boot switch and controls, and the localizations beside the binary.
         assert(![NSLocalizedString(@"panel.cpu.title", nil) isEqualToString:@"panel.cpu.title"]);
         ErhaiProfile *profile = [ErhaiProfile load];
-        assert(profile.bootSwitch && profile.controls.count == 3);
-        assert([profile.controls[2].levels isEqual:(@[@100, @300, @600, @1000])]);
+        assert(profile.bootSwitch && profile.controls.count == 4);
+        assert([profile.controls[2].levels isEqual:(@[@100, @300, @600, @1000])] && [profile.controls[3].levels isEqual:@[@1]]);
 
         ErhaiPrefStore *prefs = store(NO, YES);
         ErhaiStatusPopoverController *controller = [[ErhaiStatusPopoverController alloc]

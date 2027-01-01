@@ -1296,7 +1296,7 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
     _controlButtons = buttons;
     NSMutableDictionary *levelRows = [NSMutableDictionary dictionary];
     for (ErhaiControl *control in _model.controls) {
-        if (control.levels.count == 0) continue;
+        if (control.levels.count < 2) continue;
         ErhaiLevelRow *row = [[ErhaiLevelRow alloc] initWithControl:control width:kInnerWidth - 2 * kInset];
         [_controlsCard addSubview:row];
         levelRows[control.identifier] = row;
