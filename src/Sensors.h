@@ -30,15 +30,14 @@ typedef struct {
 // sensors, in °C: which core each one is near is not documented.
 @interface ErhaiChipSensors : NSObject
 // The SMC's CPU sensors, else those of the whole die.
-- (BOOL)hasCpu;
 - (BOOL)readCpu:(double *)celsius;
 - (BOOL)readGpu:(double *)celsius;
 // The fans' speeds in RPM, 0 for one that stands still; returns how many there are.
 - (unsigned)readFans:(double *)rpm;
 @end
 
-// Reads the SMART data and the space of every NVMe drive, those in Thunderbolt and USB4 enclosures included. Drives behind a USB
-// bridge have no SMART interface in macOS and are left out.
+// Reads the SMART data and the space of every NVMe drive, those in Thunderbolt and USB4 enclosures included, and returns once each has
+// answered. Drives behind a USB bridge have no SMART interface in macOS and are left out.
 ErhaiDrives ErhaiReadDrives(void);
 
 NS_ASSUME_NONNULL_END

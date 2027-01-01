@@ -110,6 +110,29 @@ static BOOL readSMCMean(io_connect_t smc, const ErhaiSMCKeys *keys, double *cels
     return readMean(mean, celsius);
 }
 
+static BOOL keyAt(io_connect_t smc, uint32_t index, uint32_t *key) {
+    ErhaiSMCMessage at = { .index = index };
+    if (!callSMC(smc, kSMCKeyAtIndex, &at)) return NO;
+    *key = at.key;
+    return YES;
+}
+
+// The keys with the prefix of first. The SMC numbers its keys, which may be thousands, in their order: the first is found by halves.
+static ErhaiSMCKeys keysFrom(io_connect_t smc, uint32_t total, uint32_t first) {
+    ErhaiSMCKeys found = {0};
+    uint32_t low = 0, high = total, key = 0;
+    while (low < high) {
+        uint32_t middle = low + (high - low) / 2;
+        if (!keyAt(smc, middle, &key)) return found;
+        if (key < first) low = middle + 1;
+        else high = middle;
+    }
+    while (low < total && found.count < kMaxSMCKeys && keyAt(smc, low++, &key) && key >> 16 == first >> 16) {
+        found.keys[found.count++] = key;
+    }
+    return found;
+}
+
 @implementation ErhaiChipSensors {
     BOOL _lookedUp;
     io_connect_t _smc;
@@ -124,9 +147,12 @@ static BOOL readSMCMean(io_connect_t smc, const ErhaiSMCKeys *keys, double *cels
     if (_smc) IOServiceClose(_smc);
 }
 
-// Tp and Tg mean other parts in an Intel Mac's SMC, so only Apple silicon is asked.
-- (void)findSMCKeys {
-#if defined(__arm64__)
+- (void)lookUp {
+    if (_lookedUp) return;
+    _lookedUp = YES;
+#if !defined(__arm64__)
+    return;   // Tp and Tg mean other parts in an Intel Mac's SMC
+#endif
     io_service_t service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"));
     if (!service) return;
     kern_return_t kr = IOServiceOpen(service, mach_task_self(), 0, &_smc);
@@ -140,17 +166,12 @@ static BOOL readSMCMean(io_connect_t smc, const ErhaiSMCKeys *keys, double *cels
     uint32_t total = 0;
     if (!readSMCKey(_smc, '#KEY', 'ui32', sizeof(total), &total)) return;
     total = CFSwapInt32BigToHost(total);
-    for (uint32_t i = 0; i < total; ++i) {
-        ErhaiSMCMessage at = { .index = i };
-        if (!callSMC(_smc, kSMCKeyAtIndex, &at)) continue;
-        uint32_t prefix = at.key >> 16;
-        ErhaiSMCKeys *keys = prefix == 'Tp  ' >> 16 ? &_cpuKeys : prefix == 'Tg  ' >> 16 ? &_gpuKeys : NULL;
-        if (keys && keys->count < kMaxSMCKeys) keys->keys[keys->count++] = at.key;
-    }
-#endif
+    _cpuKeys = keysFrom(_smc, total, 'Tp\0\0');
+    _gpuKeys = keysFrom(_smc, total, 'Tg\0\0');
 }
 
 - (void)findDieServices {
+    _dieServices = @[];
     IOHIDEventSystemClientRef client = IOHIDEventSystemClientCreate(kCFAllocatorDefault);
     if (!client) return;
     IOHIDEventSystemClientSetMatching(client, (__bridge CFDictionaryRef)@{
@@ -166,26 +187,10 @@ static BOOL readSMCMean(io_connect_t smc, const ErhaiSMCKeys *keys, double *cels
     _dieServices = [die copy];
 }
 
-- (void)lookUp {
-    if (_lookedUp) return;
-    _lookedUp = YES;
-    [self findSMCKeys];
-    double celsius = 0.0;
-    if (!readSMCMean(_smc, &_cpuKeys, &celsius)) {
-        _cpuKeys.count = 0;
-        [self findDieServices];
-    }
-    if (!readSMCMean(_smc, &_gpuKeys, &celsius)) _gpuKeys.count = 0;
-}
-
-- (BOOL)hasCpu {
-    [self lookUp];
-    return _cpuKeys.count > 0 || _dieServices.count > 0;
-}
-
 - (BOOL)readCpu:(double *)celsius {
     [self lookUp];
-    if (_cpuKeys.count > 0) return readSMCMean(_smc, &_cpuKeys, celsius);
+    if (readSMCMean(_smc, &_cpuKeys, celsius)) return YES;
+    if (!_dieServices) [self findDieServices];
     ErhaiMean mean = {0};
     for (id service in _dieServices) {
         IOHIDEventRef event = IOHIDServiceClientCopyEvent((__bridge IOHIDServiceClientRef)service,

@@ -127,8 +127,9 @@ static BOOL readLimit(ErhaiSource *source, double *value, NSUInteger index) {
     ErhaiSource *_clusterLimitFreq;
     ErhaiSource *_cpuTemp;
     ErhaiChipSensors *_chipSensors;   // the fans, and temperatures the profile has no source for
-    ErhaiDrives _drives;
+    ErhaiDrives _drives;   // guarded by self
     uint64_t _drivesNs;
+    dispatch_group_t _drivesReading;
     ErhaiSource *_speedLimit;
     ErhaiSource *_gpuMaxFreq;
     ErhaiSource *_gpuLimitFreq;
@@ -178,6 +179,7 @@ static BOOL readLimit(ErhaiSource *source, double *value, NSUInteger index) {
     _gpuIrq = [profile source:kErhaiSlotGpuIrq];
     _gpuTemp = [profile source:kErhaiSlotGpuTemp];
     _chipSensors = [[ErhaiChipSensors alloc] init];
+    _drivesReading = dispatch_group_create();
     _skinTemp = [profile source:kErhaiSlotSkinTemp];
     _refreshRate = [profile source:kErhaiSlotRefreshRate];
     _brightness = [profile source:kErhaiSlotBrightness];
@@ -518,14 +520,20 @@ static BOOL readLimit(ErhaiSource *source, double *value, NSUInteger index) {
     }
 }
 
-// Drives warm slowly, and each reading is a command to the drive: at most one every 5 seconds.
+// Drives warm slowly, and each reading is a command to the drive: at most one every 5 seconds. It runs beside the main thread, as a
+// drive that sleeps or is busy answers late; the first is given the time a ready drive needs, so that the panel opens with its rows.
 - (ErhaiDrives)sampleDrives {
     uint64_t now = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
-    if (_drivesNs == 0 || now - _drivesNs >= 5 * NSEC_PER_SEC) {
-        _drives = ErhaiReadDrives();
+    BOOL first = _drivesNs == 0, idle = dispatch_group_wait(_drivesReading, DISPATCH_TIME_NOW) == 0;
+    if (idle && (first || now - _drivesNs >= 5 * NSEC_PER_SEC)) {
         _drivesNs = now;
+        dispatch_group_async(_drivesReading, dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+            ErhaiDrives drives = ErhaiReadDrives();
+            @synchronized (self) { self->_drives = drives; }
+        });
+        if (first) dispatch_group_wait(_drivesReading, dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC));
     }
-    return _drives;
+    @synchronized (self) { return _drives; }
 }
 
 - (ErhaiPanelDetails)sampleDetails:(ErhaiDetail)what primaryInterface:(const char *)primaryIf {
