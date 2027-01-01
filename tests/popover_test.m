@@ -57,9 +57,21 @@ static void feed(ErhaiStatusPopoverController *c, double totalGiB, double swapGi
                             .pressureLevel = pressure, .addressInterface = "en10", .address = "192.168.177.200",
                             .gpuIrqActive = YES, .gpuTempValid = (gTemps >> 1) & 1, .gpuTempC = 105, .skinTempValid = (gTemps >> 2) & 1,
                             .skinTempC = 55, .gpuFreqValid = YES, .gpuMaxMhz = 1100, .gpuLimitMhz = 900,
-                            .displayValid = YES, .displayWidthPx = 2800, .displayHeightPx = 2000,
-                            .displayRefreshHz = 144, .brightnessValid = YES, .brightnessPct = 100,
+                            .displayCount = 3, .displays = { { "Built-in Display", 2800, 2000, 144 },
+                                                             { "LG UltraFine Display", 5120, 2880, 60 },
+                                                             { "ZOWIE XL LCD", 3840, 2160, 144 } },
+                            .brightnessValid = YES, .brightnessPct = 100,
                             .storageValid = YES, .storageTotalBytes = 1907 * gib, .storageUsedBytes = 1000 * gib,
+                            .drives = { .count = 4, .items = {
+                                { .name = "APPLE SSD AP0256Z", .temperatureValid = YES, .celsius = 44,
+                                  .healthValid = YES, .healthPct = 100 },
+                                { .name = "SAMSUNG MZVL2512HCJQ-00BL2", .temperatureValid = YES, .celsius = 105,
+                                  .healthValid = YES, .healthPct = 92,
+                                  .usedBytes = 7999 * gib, .totalBytes = 7999 * gib },
+                                { .name = "Samsung SSD 990 PRO with Heatsink 4TB", .temperatureValid = YES, .celsius = 105,
+                                  .healthValid = YES, .healthPct = 100 },
+                                { .name = "SSD", .celsius = 105 } } },
+                            .fanCount = 4, .fanRpm = { 4900, 4900, 4900, 4900 },
                             .uptimeSeconds = 99 * 86400 + 23 * 3600 };
     d.clusters[0] = (ErhaiClusterInfo){ .cores = 2, .freqValid = YES, .mhz = 4320, .limitMhz = 4320 };
     d.clusters[1] = (ErhaiClusterInfo){ .cores = 6, .freqValid = YES, .mhz = 3532.8, .limitMhz = 3532.8 };
@@ -93,6 +105,13 @@ static unsigned truncated(NSView *view) {
     return n;
 }
 
+static NSTextField *labelNamed(NSView *view, NSString *text) {
+    for (NSView *sub in view.subviews) {
+        if ([sub isKindOfClass:[NSTextField class]] && [((NSTextField *)sub).stringValue isEqualToString:text]) return (NSTextField *)sub;
+    }
+    return nil;
+}
+
 // Memory of 8 to 128 GiB nearly full, swap up to tens of GiB, every pressure level: no text may be cut off.
 static void testNothingTruncated(ErhaiProfile *profile) {
     ErhaiStatusPopoverController *c = panel(profile, YES);
@@ -109,6 +128,93 @@ static void testNothingTruncated(ErhaiProfile *profile) {
         }
     }
     assert(failures == 0);
+}
+
+// A Mac without a profile: the CPU and GPU temperatures in the temperature card, and nothing in the CPU card cut off with two digits in
+// both shares.
+static void testMacTemperatures(ErhaiProfile *profile) {
+    const double history[kErhaiSparklineCap] = { 10, 20 };
+    ErhaiCpuSample cpu = { .valid = YES, .totalPercent = 100, .userPercent = 78, .systemPercent = 22 };
+    ErhaiPanelDetails d = { .clusterCount = 3, .cpuTempValid = YES, .cpuTempC = 105, .gpuTempValid = YES, .gpuTempC = 61,
+                            .fanCount = 2, .fanRpm = { 0, 1000 } };
+    for (int expanded = 0; expanded < 2; ++expanded) {
+        ErhaiStatusPopoverController *c = panel(profile, expanded);
+        [c updateWithCpu:cpu cpuSparkline:history cpuCount:2 memory:(ErhaiMemSample){0} details:d
+                 network:(ErhaiNetSample){0} rxSparkline:history txSparkline:history netCount:2
+                   power:(ErhaiPowerSample){0} thermalState:NSProcessInfoThermalStateNominal];
+        NSView *temps = [c valueForKey:@"tempCard"];
+        assert(!temps.hidden && labelNamed(temps, @"105°C") && labelNamed(temps, @"61°C"));
+        assert(truncated([c valueForKey:@"cpuCard"]) == 0);
+        assert([((NSTextField *)[c valueForKey:@"hwFanRow"]).stringValue isEqualToString:@"0 · 1000 RPM"]);
+    }
+}
+
+// A drive is a heading with its space, health and temperature indented under it. The Storage row of the startup volume
+// goes only when that drive's own rows show its space; a drive without a mounted volume has no space,
+// and one that does not answer keeps its rows.
+static void testDrives(ErhaiProfile *profile) {
+    const double history[kErhaiSparklineCap] = { 0 };
+    ErhaiStatusPopoverController *c = panel(profile, YES);
+    NSString *storage = NSLocalizedString(@"panel.hw.kv.storage", nil), *health = NSLocalizedString(@"panel.hw.kv.health", nil);
+    NSString *temperature = NSLocalizedString(@"panel.hw.kv.temperature", nil);
+    ErhaiPanelDetails d = { .storageValid = YES, .storageTotalBytes = 245000000000, .storageUsedBytes = 161000000000,
+                            .drives = { .count = 2, .items = {
+                                { "APPLE SSD AP0256Z", YES, 44, YES, 100, 161000000000, 245000000000, YES, 1 },
+                                { "SAMSUNG MZVL2512HCJQ-00BL2", NO, 0, NO, 0, 0, 0, NO, 2 } } } };
+    NSArray *apple = @[@"APPLE SSD AP0256Z", @"", storage, @"161 / 245 GB", health, @"100%", temperature, @"44°C"];
+    NSArray *samsung = @[@"SAMSUNG MZVL2512HCJQ-00BL2", @"", health, @"--", temperature, @"--"];
+    NSArray *alone = @[storage, @"161 / 245 GB"];
+    for (int startup = 1; startup >= 0; --startup) {
+        d.drives.items[0].startup = startup;
+        [c updateWithCpu:(ErhaiCpuSample){0} cpuSparkline:history cpuCount:2 memory:(ErhaiMemSample){0} details:d
+                 network:(ErhaiNetSample){0} rxSparkline:history txSparkline:history netCount:2
+                   power:(ErhaiPowerSample){0} thermalState:NSProcessInfoThermalStateNominal];
+        NSMutableArray<NSString *> *texts = [NSMutableArray array];
+        CGFloat heading = 0;
+        for (NSTextField *label in ((NSView *)[c valueForKey:@"hwDetail"]).subviews) {
+            if (![label isKindOfClass:[NSTextField class]] || label.hidden) continue;
+            [texts addObject:label.stringValue];
+            if ([label.stringValue isEqualToString:@"APPLE SSD AP0256Z"]) heading = NSMinX(label.frame);
+            if ([label.stringValue isEqualToString:health]) assert(NSMinX(label.frame) > heading);
+        }
+        NSArray *expected = [startup ? @[] : alone arrayByAddingObjectsFromArray:[apple arrayByAddingObjectsFromArray:samsung]];
+        NSUInteger at = [texts indexOfObject:expected[0]];
+        assert(at != NSNotFound && at + expected.count <= texts.count);
+        assert([[texts subarrayWithRange:NSMakeRange(at, expected.count)] isEqual:expected]);
+        assert([texts containsObject:storage] && truncated([c valueForKey:@"hwCard"]) == 0);
+    }
+}
+
+static NSString *keyOf(ErhaiStatusPopoverController *c, NSString *value) {
+    NSString *key = nil;
+    for (NSTextField *label in ((NSView *)[c valueForKey:@"hwDetail"]).subviews) {
+        if (![label isKindOfClass:[NSTextField class]] || label.hidden) continue;
+        if ([label.stringValue isEqualToString:value]) return key;
+        key = label.stringValue;   // a row's key is added before its value
+    }
+    return nil;
+}
+
+// One display is "Display"; several have a row each under their names, and go back when they are unplugged.
+static void testDisplays(ErhaiProfile *profile) {
+    const double history[kErhaiSparklineCap] = { 0 };
+    ErhaiStatusPopoverController *c = panel(profile, YES);
+    NSString *display = NSLocalizedString(@"panel.hw.kv.display", nil);
+    ErhaiPanelDetails d = { .displays = { { "ZOWIE XL LCD", 1920, 1080, 144 }, { "S19D300", 1366, 768, 60 } } };
+    const unsigned counts[] = { 1, 2, 1, 0 };
+    CGFloat heights[4];
+    for (unsigned i = 0; i < 4; ++i) {
+        d.displayCount = counts[i];
+        [c updateWithCpu:(ErhaiCpuSample){0} cpuSparkline:history cpuCount:2 memory:(ErhaiMemSample){0} details:d
+                 network:(ErhaiNetSample){0} rxSparkline:history txSparkline:history netCount:2
+                   power:(ErhaiPowerSample){0} thermalState:NSProcessInfoThermalStateNominal];
+        NSString *first = keyOf(c, @"1920×1080 · 144 Hz"), *second = keyOf(c, @"1366×768 · 60 Hz");
+        assert(counts[i] == 0 ? !first : [first isEqualToString:counts[i] > 1 ? @"ZOWIE XL LCD" : display]);
+        assert(counts[i] > 1 ? [second isEqualToString:@"S19D300"] : !second);
+        assert(truncated([c valueForKey:@"hwCard"]) == 0);
+        heights[i] = NSHeight(((NSView *)[c valueForKey:@"hwCard"]).frame);
+    }
+    assert(heights[1] == heights[0] + 17.0 && heights[2] == heights[0] && heights[3] == heights[0]);
 }
 
 static void assertInside(NSView *view, NSView *parent) {
@@ -177,13 +283,6 @@ static void testLayout(ErhaiProfile *profile) {
         assert(NSMinX(version.frame) > NSMaxX(title.frame) && NSMaxX(version.frame) < NSMinX(more.frame));
         assert(NSMinX(author.frame) > NSMaxX(os.frame) && NSMaxX(author.frame) < NSMinX(more.frame));
     }
-}
-
-static NSTextField *labelNamed(NSView *view, NSString *text) {
-    for (NSView *sub in view.subviews) {
-        if ([sub isKindOfClass:[NSTextField class]] && [((NSTextField *)sub).stringValue isEqualToString:text]) return (NSTextField *)sub;
-    }
-    return nil;
 }
 
 // Every combination of readings: a column for each there is, against the right edge, none for another, and no card without any.
@@ -439,6 +538,9 @@ int main(void) {
         assert(NSEqualSizes(hostedRoot.frame.size, beforeExpand.size));
 
         testNothingTruncated(profile);
+        testMacTemperatures(profile);
+        testDrives(profile);
+        testDisplays(profile);
         testLayout(profile);
         testTemperatures(profile);
         testBootButtons(profile);

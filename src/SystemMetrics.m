@@ -4,6 +4,7 @@
 // details are read only while it shows them.
 #import "SystemMetrics.h"
 #import "StatusFormat.h"
+#import <AppKit/AppKit.h>
 #include <CoreGraphics/CoreGraphics.h>
 #include <IOKit/IOKitLib.h>
 #include <IOKit/pwr_mgt/IOPM.h>
@@ -116,17 +117,18 @@ static BOOL readLimit(ErhaiSource *source, double *value, NSUInteger index) {
     unsigned _perfLevelCount;
     unsigned _perfLevelCores[kErhaiMaxClusters];
     time_t _bootTime;
-    BOOL _displayRead;
-    BOOL _displayValid;
-    uint32_t _displayWidthPx;
-    uint32_t _displayHeightPx;
-    double _displayRefreshHz;
+    BOOL _displaysRead;
+    unsigned _displayCount;
+    ErhaiDisplay _displays[kErhaiMaxDisplays];
     int64_t _designCapacity;
 
     ErhaiSource *_clusterFreq;
     ErhaiSource *_clusterMaxFreq;
     ErhaiSource *_clusterLimitFreq;
     ErhaiSource *_cpuTemp;
+    ErhaiChipSensors *_chipSensors;   // the fans, and temperatures the profile has no source for
+    ErhaiDrives _drives;
+    uint64_t _drivesNs;
     ErhaiSource *_speedLimit;
     ErhaiSource *_gpuMaxFreq;
     ErhaiSource *_gpuLimitFreq;
@@ -175,6 +177,7 @@ static BOOL readLimit(ErhaiSource *source, double *value, NSUInteger index) {
     _gpuLimitFreq = [profile source:kErhaiSlotGpuLimitFreq];
     _gpuIrq = [profile source:kErhaiSlotGpuIrq];
     _gpuTemp = [profile source:kErhaiSlotGpuTemp];
+    _chipSensors = [[ErhaiChipSensors alloc] init];
     _skinTemp = [profile source:kErhaiSlotSkinTemp];
     _refreshRate = [profile source:kErhaiSlotRefreshRate];
     _brightness = [profile source:kErhaiSlotBrightness];
@@ -495,19 +498,34 @@ static BOOL readLimit(ErhaiSource *source, double *value, NSUInteger index) {
 }
 
 - (void)displayChanged {
-    _displayRead = NO;
+    _displaysRead = NO;
 }
 
-- (void)readDisplay {
-    _displayRead = YES;
-    _displayValid = NO;
-    CGDisplayModeRef mode = CGDisplayCopyDisplayMode(CGMainDisplayID());
-    if (!mode) return;
-    _displayWidthPx = (uint32_t)CGDisplayModeGetPixelWidth(mode);
-    _displayHeightPx = (uint32_t)CGDisplayModeGetPixelHeight(mode);
-    _displayRefreshHz = CGDisplayModeGetRefreshRate(mode);
-    _displayValid = _displayWidthPx > 0 && _displayHeightPx > 0;
-    CGDisplayModeRelease(mode);
+// Displays that mirror another one are not screens of their own.
+- (void)readDisplays {
+    _displaysRead = YES;
+    _displayCount = 0;
+    for (NSScreen *screen in NSScreen.screens) {
+        if (_displayCount == kErhaiMaxDisplays) break;
+        CGDisplayModeRef mode = CGDisplayCopyDisplayMode([screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue]);
+        if (!mode) continue;
+        ErhaiDisplay display = { .widthPx = (uint32_t)CGDisplayModeGetPixelWidth(mode),
+                                 .heightPx = (uint32_t)CGDisplayModeGetPixelHeight(mode),
+                                 .refreshHz = CGDisplayModeGetRefreshRate(mode) };
+        CGDisplayModeRelease(mode);
+        strlcpy(display.name, screen.localizedName.UTF8String ?: "", sizeof(display.name));
+        if (display.widthPx > 0 && display.heightPx > 0) _displays[_displayCount++] = display;
+    }
+}
+
+// Drives warm slowly, and each reading is a command to the drive: at most one every 5 seconds.
+- (ErhaiDrives)sampleDrives {
+    uint64_t now = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
+    if (_drivesNs == 0 || now - _drivesNs >= 5 * NSEC_PER_SEC) {
+        _drives = ErhaiReadDrives();
+        _drivesNs = now;
+    }
+    return _drives;
 }
 
 - (ErhaiPanelDetails)sampleDetails:(ErhaiDetail)what primaryInterface:(const char *)primaryIf {
@@ -518,8 +536,8 @@ static BOOL readLimit(ErhaiSource *source, double *value, NSUInteger index) {
 
     if (what & ErhaiDetailClusters) [self sampleClustersInto:&out];
     if (what & ErhaiDetailTemps) {
-        out.cpuTempValid = [_cpuTemp read:&out.cpuTempC];
-        out.gpuTempValid = [_gpuTemp read:&out.gpuTempC];
+        out.cpuTempValid = _cpuTemp ? [_cpuTemp read:&out.cpuTempC] : [_chipSensors readCpu:&out.cpuTempC];
+        out.gpuTempValid = _gpuTemp ? [_gpuTemp read:&out.gpuTempC] : [_chipSensors readGpu:&out.gpuTempC];
         out.skinTempValid = [_skinTemp read:&out.skinTempC];
     }
     if (what & ErhaiDetailSpeedLimit) out.speedLimitValid = readLimit(_speedLimit, &out.speedLimitPct, 0);
@@ -550,13 +568,11 @@ static BOOL readLimit(ErhaiSource *source, double *value, NSUInteger index) {
         double irq = 0;
         out.gpuIrqActive = [_gpuIrq read:&irq] && irq != 0;
 
-        if (!_displayRead) [self readDisplay];
-        out.displayValid = _displayValid;
-        out.displayWidthPx = _displayWidthPx;
-        out.displayHeightPx = _displayHeightPx;
-        out.displayRefreshHz = _displayRefreshHz;
+        if (!_displaysRead) [self readDisplays];
+        out.displayCount = _displayCount;
+        memcpy(out.displays, _displays, sizeof(out.displays));
         double hz = 0;
-        if ([_refreshRate read:&hz] && hz > 0) out.displayRefreshHz = hz;
+        if ([_refreshRate read:&hz] && hz > 0) out.displays[0].refreshHz = hz;
         out.brightnessValid = [_brightness read:&out.brightnessPct];
 
         struct statfs fs;
@@ -567,6 +583,8 @@ static BOOL readLimit(ErhaiSource *source, double *value, NSUInteger index) {
             out.storageTotalBytes = total;
             out.storageUsedBytes = total > avail ? total - avail : 0;
         }
+        out.drives = [self sampleDrives];
+        out.fanCount = [_chipSensors readFans:out.fanRpm];
         time_t now = time(NULL);
         if (_bootTime > 0 && now > _bootTime) out.uptimeSeconds = (uint64_t)(now - _bootTime);
     }

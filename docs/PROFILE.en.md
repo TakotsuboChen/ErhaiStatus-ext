@@ -79,16 +79,16 @@ Frequencies are in MHz, temperatures in °C, the speed limit and brightness in p
 | `cluster_freq` | MHz, one per cluster (with `{i}`) | The cluster frequencies at the bottom of the CPU card, and one row per cluster when expanded. Frequencies show per cluster only with this slot. |
 | `cluster_max_freq` | MHz, one per cluster | Orders the clusters, fastest first; the limit of each cluster when there is no `cluster_limit_freq`. |
 | `cluster_limit_freq` | MHz, one per cluster | Each cluster's current limit, shown as "current / limit GHz". |
-| `cpu_temp` | °C | The bottom of the CPU card. |
+| `cpu_temp` | °C | The Temperature card. Without it, the mean of the CPU sensors of an Apple silicon Mac. |
 | `cpu_speed_limit` | % | Cap in the power card's Thermal row. |
 | `gpu_name` | string | The GPU row of the hardware card. Without it, the model IOAccelerator reports. |
 | `gpu_max_freq` | MHz | The GPU row's frequency. |
 | `gpu_limit_freq` | MHz | The GPU's current frequency limit. Shown as "limit / maximum MHz" only while it is below the maximum; otherwise the row shows the maximum alone. |
 | `gpu_irq` | true when non-zero | When true, the GPU row ends in `IRQ`. |
-| `gpu_temp` | °C | The GPU row. |
-| `skin_temp` | °C | Body in the power card's Thermal row. |
-| `refresh_rate` | Hz | The Display row's refresh rate, in place of the display mode's. |
-| `brightness` | % | The Display row's brightness. |
+| `gpu_temp` | °C | The Temperature card. Without it, the mean of the GPU sensors of an Apple silicon Mac. |
+| `skin_temp` | °C | Body in the Temperature card. |
+| `refresh_rate` | Hz | The main display's refresh rate, in place of the display mode's. |
+| `brightness` | % | The main display's brightness. |
 
 Three more keys are not sources:
 

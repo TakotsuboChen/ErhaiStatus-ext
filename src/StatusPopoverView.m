@@ -761,11 +761,14 @@ static void appendSmoothCurve(CGContextRef ctx, const CGPoint pts[kErhaiSparklin
 
 #pragma mark - Detail list
 
-// Key and value rows below a hairline. A key takes the width its text needs and the value, right-aligned, the rest;
-// a value that does not fit is truncated.
+// Key and value rows below a hairline. A key takes the width its text needs, up to maxKeyWidth, and the value,
+// right-aligned, the rest; what does not fit is truncated. A row with an empty value is a heading, across the full width.
 @interface ErhaiDetailList : ErhaiFlippedView
+@property (nonatomic) CGFloat maxKeyWidth;
 - (instancetype)initWithFontSize:(CGFloat)fontSize;
 - (NSTextField *)addRow:(NSString *)key;
+// A row that belongs to the heading above it.
+- (NSTextField *)addIndentedRow:(NSString *)key;
 - (void)setKey:(NSString *)key ofRow:(NSTextField *)row;
 // A nil value hides the row; returns whether the row's visibility changed.
 - (BOOL)setValue:(nullable NSString *)value ofRow:(NSTextField *)row;
@@ -779,16 +782,19 @@ static void appendSmoothCurve(CGContextRef ctx, const CGPoint pts[kErhaiSparklin
     ErhaiHairlineView *_line;
     NSMutableArray<NSTextField *> *_keys;
     NSMutableArray<NSTextField *> *_values;
+    NSMutableIndexSet *_indented;
 }
 
 - (instancetype)initWithFontSize:(CGFloat)fontSize {
     self = [super initWithFrame:NSZeroRect];
     if (!self) return nil;
     _fontSize = fontSize;
+    _maxKeyWidth = CGFLOAT_MAX;
     _line = [[ErhaiHairlineView alloc] initWithFrame:NSZeroRect];
     [self addSubview:_line];
     _keys = [NSMutableArray array];
     _values = [NSMutableArray array];
+    _indented = [NSMutableIndexSet indexSet];
     return self;
 }
 
@@ -804,6 +810,11 @@ static void appendSmoothCurve(CGContextRef ctx, const CGPoint pts[kErhaiSparklin
     [_keys addObject:k];
     [_values addObject:v];
     return v;
+}
+
+- (NSTextField *)addIndentedRow:(NSString *)key {
+    [_indented addIndex:_values.count];
+    return [self addRow:key];
 }
 
 - (void)setKey:(NSString *)key ofRow:(NSTextField *)row {
@@ -823,9 +834,13 @@ static void appendSmoothCurve(CGContextRef ctx, const CGPoint pts[kErhaiSparklin
     CGFloat y = 6.0;
     for (NSUInteger i = 0; i < _values.count; ++i) {
         if (_values[i].hidden) continue;
-        CGFloat keyW = labelWidth(_keys[i], _keys[i].stringValue);
-        _keys[i].frame = NSMakeRect(kInset, y, keyW, 14.0);
-        _values[i].frame = NSMakeRect(kInset + keyW + 2.0, y, width - 2.0 * kInset - keyW - 2.0, 14.0);
+        CGFloat x = kInset + ([_indented containsIndex:i] ? 12.0 : 0.0);
+        CGFloat available = width - kInset - x;
+        BOOL heading = _values[i].stringValue.length == 0;
+        CGFloat keyW = MIN(labelWidth(_keys[i], _keys[i].stringValue), heading ? available : _maxKeyWidth);
+        _keys[i].frame = NSMakeRect(x, y, keyW, 14.0);
+        // The labels' own margins keep the texts apart.
+        _values[i].frame = NSMakeRect(x + keyW, y, available - keyW, 14.0);
         y += kRowPitch;
     }
     _line.frame = NSMakeRect(kInset, 0, width - 2.0 * kInset, 1.0);
@@ -1002,6 +1017,14 @@ static const ErhaiFlagBox kPanelBoxes[] = {
 
 enum { kTempCpu, kTempGpu, kTempBody, kTempBattery, kTempCount };
 
+// The rows of a drive: its name, and under it what is known of it.
+typedef struct {
+    NSTextField *name;
+    NSTextField *storage;
+    NSTextField *health;
+    NSTextField *temperature;
+} ErhaiDriveRows;
+
 @implementation ErhaiStatusPopoverController {
     ErhaiPanelModel *_model;
     ErhaiPrefStore *_store;
@@ -1089,8 +1112,10 @@ enum { kTempCpu, kTempGpu, kTempBody, kTempBattery, kTempCount };
     ErhaiBentoCardView *_hwCard;
     ErhaiDetailList *_hwDetail;
     NSTextField *_hwGpuRow;
-    NSTextField *_hwDisplayRow;
+    NSTextField *_hwDisplayRow[kErhaiMaxDisplays];
     NSTextField *_hwStorageRow;
+    ErhaiDriveRows _hwDriveRows[kErhaiMaxDrives];
+    NSTextField *_hwFanRow;
     NSTextField *_hwUptimeRow;
     NSTextField *_hwSystemRow;
 
@@ -1406,9 +1431,17 @@ static NSTextField *addLabel(NSView *parent, NSFont *font, NSColor *color, NSTex
     [_dashboardGroup addSubview:_hwCard];
     addCardHeader(_hwCard, @"desktopcomputer", L(@"panel.hw.title"), kInnerWidth - kTitleX - kInset, NULL);
     _hwDetail = [[ErhaiDetailList alloc] initWithFontSize:10.5];
+    _hwDetail.maxKeyWidth = 190.0;   // a long display name gives way to its mode
     _hwGpuRow = [_hwDetail addRow:L(@"panel.hw.kv.gpu")];
-    _hwDisplayRow = [_hwDetail addRow:L(@"panel.hw.kv.display")];
+    for (unsigned i = 0; i < kErhaiMaxDisplays; ++i) _hwDisplayRow[i] = [_hwDetail addRow:L(@"panel.hw.kv.display")];
     _hwStorageRow = [_hwDetail addRow:L(@"panel.hw.kv.storage")];
+    for (unsigned i = 0; i < kErhaiMaxDrives; ++i) {
+        _hwDriveRows[i].name = [_hwDetail addRow:@""];
+        _hwDriveRows[i].storage = [_hwDetail addIndentedRow:L(@"panel.hw.kv.storage")];
+        _hwDriveRows[i].health = [_hwDetail addIndentedRow:L(@"panel.hw.kv.health")];
+        _hwDriveRows[i].temperature = [_hwDetail addIndentedRow:L(@"panel.hw.kv.temperature")];
+    }
+    _hwFanRow = [_hwDetail addRow:L(@"panel.hw.kv.fan")];
     _hwUptimeRow = [_hwDetail addRow:L(@"panel.hw.kv.uptime")];
     _hwSystemRow = [_hwDetail addRow:L(@"panel.hw.kv.system")];
     NSMutableArray *system = [NSMutableArray array];
@@ -2196,6 +2229,10 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
     return reshape;
 }
 
+static NSString *storageRatio(uint64_t used, uint64_t total) {
+    return ErhaiRatio(ErhaiStorageGB(used), ErhaiStorageGB(total), @"GB");
+}
+
 - (BOOL)refreshHardware:(ErhaiPanelDetails)details {
     NSString *gpu = nil;
     if (_model.gpuName || (_available & ErhaiAvailableGpuFreq)) {
@@ -2212,18 +2249,42 @@ static NSBitmapImageRep *bitmap(NSSize size, CGFloat scale) {
     }
     BOOL reshape = [_hwDetail setValue:gpu ofRow:_hwGpuRow];
 
-    NSMutableArray<NSString *> *display = [NSMutableArray array];
-    if (details.displayValid) {
-        [display addObject:ErhaiResolution(details.displayWidthPx, details.displayHeightPx)];
-        if (details.displayRefreshHz >= 1.0) [display addObject:ErhaiHz(details.displayRefreshHz)];
+    // A lone display needs no name to tell it from the others. The first row stays, as "--", when there is none.
+    for (unsigned i = 0; i < kErhaiMaxDisplays; ++i) {
+        NSMutableArray<NSString *> *parts = [NSMutableArray array];
+        NSString *name = nil;
+        if (i < details.displayCount) {
+            const ErhaiDisplay *display = &details.displays[i];
+            if (details.displayCount > 1) name = @(display->name);
+            [parts addObject:ErhaiResolution(display->widthPx, display->heightPx)];
+            if (display->refreshHz >= 1.0) [parts addObject:ErhaiHz(display->refreshHz)];
+        }
+        if (i == 0 && details.brightnessValid) {
+            [parts addObject:[NSString stringWithFormat:L(@"panel.hw.val.brightness"), ErhaiPercent(details.brightnessPct)]];
+        }
+        [_hwDetail setKey:name.length ? name : L(@"panel.hw.kv.display") ofRow:_hwDisplayRow[i]];
+        reshape |= [_hwDetail setValue:parts.count ? ErhaiJoin(parts) : i == 0 ? @"--" : nil ofRow:_hwDisplayRow[i]];
     }
-    if (details.brightnessValid) [display addObject:[NSString stringWithFormat:L(@"panel.hw.val.brightness"),
-                                                     ErhaiPercent(details.brightnessPct)]];
-    reshape |= [_hwDetail setValue:display.count ? ErhaiJoin(display) : @"--" ofRow:_hwDisplayRow];
-    reshape |= [_hwDetail setValue:details.storageValid ? ErhaiRatio(ErhaiStorageGB(details.storageUsedBytes),
-                                                                     ErhaiStorageGB(details.storageTotalBytes), @"GB")
-                                                        : @"--"
-                             ofRow:_hwStorageRow];
+    // The startup drive's own rows say the same.
+    BOOL startupShown = NO;
+    for (unsigned i = 0; i < kErhaiMaxDrives; ++i) {
+        const ErhaiDrive *drive = i < details.drives.count ? &details.drives.items[i] : NULL;
+        ErhaiDriveRows rows = _hwDriveRows[i];
+        BOOL space = drive && drive->totalBytes > 0;
+        startupShown |= space && drive->startup;
+        if (drive) [_hwDetail setKey:@(drive->name) ?: @"SSD" ofRow:rows.name];
+        reshape |= [_hwDetail setValue:drive ? @"" : nil ofRow:rows.name];
+        reshape |= [_hwDetail setValue:space ? storageRatio(drive->usedBytes, drive->totalBytes) : nil ofRow:rows.storage];
+        reshape |= [_hwDetail setValue:!drive ? nil : drive->healthValid ? ErhaiPercent(drive->healthPct) : @"--"
+                                 ofRow:rows.health];
+        reshape |= [_hwDetail setValue:!drive ? nil : drive->temperatureValid ? ErhaiTemp(drive->celsius) : @"--"
+                                 ofRow:rows.temperature];
+    }
+    NSString *storage = details.storageValid ? storageRatio(details.storageUsedBytes, details.storageTotalBytes) : @"--";
+    reshape |= [_hwDetail setValue:startupShown ? nil : storage ofRow:_hwStorageRow];
+    NSMutableArray<NSString *> *fans = [NSMutableArray array];
+    for (unsigned i = 0; i < details.fanCount; ++i) [fans addObject:[NSString stringWithFormat:@"%.0f", details.fanRpm[i]]];
+    reshape |= [_hwDetail setValue:fans.count ? [ErhaiJoin(fans) stringByAppendingString:@" RPM"] : nil ofRow:_hwFanRow];
     reshape |= [_hwDetail setValue:details.uptimeSeconds ? ErhaiDuration(details.uptimeSeconds) : @"--"
                              ofRow:_hwUptimeRow];
     return reshape;

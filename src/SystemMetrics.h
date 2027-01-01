@@ -3,6 +3,7 @@
 // the details the panel shows, from the system or from the device profile's sources.
 #import <Foundation/Foundation.h>
 #import "Profile.h"
+#import "Sensors.h"
 
 typedef struct {
     BOOL valid;
@@ -64,6 +65,15 @@ typedef NS_OPTIONS(uint32_t, ErhaiAvailable) {
     ErhaiAvailableGpuFreq = 1u << 2,
 };
 
+enum { kErhaiMaxDisplays = 4 };
+
+typedef struct {
+    char name[64];
+    uint32_t widthPx;
+    uint32_t heightPx;
+    double refreshHz;
+} ErhaiDisplay;
+
 // The panel's details, sampled while it shows them.
 typedef struct {
     ErhaiAvailable available;
@@ -93,16 +103,17 @@ typedef struct {
     double gpuMaxMhz;
     double gpuLimitMhz;   // the clock the GPU may run at now; 0 when not limited
 
-    BOOL displayValid;
-    uint32_t displayWidthPx;
-    uint32_t displayHeightPx;
-    double displayRefreshHz;
-    BOOL brightnessValid;
+    unsigned displayCount;
+    ErhaiDisplay displays[kErhaiMaxDisplays];   // the main display first
+    BOOL brightnessValid;                       // of the main display
     double brightnessPct;
 
     BOOL storageValid;
     uint64_t storageTotalBytes;
     uint64_t storageUsedBytes;
+    ErhaiDrives drives;
+    unsigned fanCount;
+    double fanRpm[kErhaiMaxFans];
 
     uint64_t uptimeSeconds;
 } ErhaiPanelDetails;
@@ -154,7 +165,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (ErhaiNetSample)sampleNetwork;
 - (ErhaiPanelDetails)sampleDetails:(ErhaiDetail)what primaryInterface:(nullable const char *)primaryIf;
 - (ErhaiPowerSample)readPowerFull:(BOOL)full;
-// The display mode is read again after the screen parameters change.
+// The displays are read again after the screen parameters change.
 - (void)displayChanged;
 
 @end

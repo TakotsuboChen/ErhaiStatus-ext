@@ -164,6 +164,9 @@
 "panel.hw.kv.gpu" = "GPU";
 "panel.hw.kv.display" = "Display";
 "panel.hw.kv.storage" = "Storage";
+"panel.hw.kv.health" = "Health";
+"panel.hw.kv.temperature" = "Temperature";
+"panel.hw.kv.fan" = "Fan";
 "panel.hw.kv.uptime" = "Uptime";
 "panel.hw.kv.system" = "System";
 "panel.hw.val.brightness" = "Brightness %@";
