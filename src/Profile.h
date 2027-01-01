@@ -77,6 +77,18 @@ typedef NS_ENUM(NSInteger, ErhaiNetLinkKind) {
 @property (nonatomic, readonly, copy) NSArray<ErhaiBootTarget *> *targets;
 @end
 
+// What a problem report holds besides the versions, all of it by name. A driver and a program are named by how their names begin.
+@interface ErhaiReportSpec : NSObject
+// Kernel extensions whose messages are taken.
+@property (nonatomic, readonly, copy) NSArray<NSString *> *drivers;
+// Programs whose crashes are taken, and libraries: a crash in one of them is taken whatever program it was in.
+@property (nonatomic, readonly, copy) NSArray<NSString *> *programs;
+// Sysctls that are text.
+@property (nonatomic, readonly, copy) NSArray<NSString *> *sysctls;
+// IOKit class -> properties of its first service.
+@property (nonatomic, readonly, copy) NSDictionary<NSString *, NSArray<NSString *> *> *properties;
+@end
+
 // Hardware slots, named by what the panel shows. Frequencies are in MHz, temperatures in °C, limits and brightness in %.
 extern NSString *const kErhaiSlotClusterFreq;
 extern NSString *const kErhaiSlotClusterMaxFreq;
@@ -120,6 +132,7 @@ extern NSString *const kErhaiSlotBrightness;
 @property (nonatomic, readonly, copy, nullable) NSString *fastChargeMarker;
 @property (nonatomic, readonly, copy) NSArray<ErhaiControlSpec *> *controls;
 @property (nonatomic, readonly, nullable) ErhaiBootSwitchSpec *bootSwitch;
+@property (nonatomic, readonly, nullable) ErhaiReportSpec *report;
 @property (nonatomic, readonly, copy) NSDictionary<NSString *, id> *defaultPrefs;
 
 - (nullable ErhaiSource *)source:(NSString *)slot;

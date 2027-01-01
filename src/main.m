@@ -11,6 +11,7 @@
 #import "MenuBarRenderer.h"
 #import "Prefs.h"
 #import "Profile.h"
+#import "Report.h"
 #import "StatusFormat.h"
 #import "StatusPopoverView.h"
 #import "UpdateChecker.h"
@@ -73,6 +74,7 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
 
     NSMenuItem *_updateMenuItem;
     NSMenuItem *_toolUpdateMenuItem;
+    NSMenuItem *_reportMenuItem;
 }
 
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
@@ -271,7 +273,7 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
     _popoverController.owningPopover = self.popover;
 }
 
-// The one More menu, grouped as an app menu: about, updates, customizing, quit.
+// The one More menu, grouped as an app menu: about, updates, customizing and the problem report, quit.
 - (void)buildMoreMenu {
     self.moreMenu = [[NSMenu alloc] initWithTitle:@""];
     self.moreMenu.autoenablesItems = NO;
@@ -293,6 +295,7 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
     }
     if (_platformUpdater) [self.moreMenu addItem:[NSMenuItem separatorItem]];
     add(L(@"menu.customize"), @selector(openCustomizeFromMenu:), @",");
+    if (_profile.report) _reportMenuItem = add(L(@"menu.report"), @selector(collectReport:), @"");
     [self.moreMenu addItem:[NSMenuItem separatorItem]];
     add(L(@"app.quit"), @selector(quitApp:), @"q");
 }
@@ -869,6 +872,48 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
     (void)sender;
     if (self.popover.shown) [self.popover performClose:nil];
     [_toolUpdater showChangelogPanel];
+}
+
+- (NSString *)reportHead {
+    NSMutableArray<NSString *> *versions = [NSMutableArray arrayWithObject:
+        [NSString stringWithFormat:@"%@ %@", NSProcessInfo.processInfo.processName, ErhaiVersionLabel(_toolVersion, _toolCommit)]];
+    if (_profile.platformName) [versions addObject:[NSString stringWithFormat:@"%@ %@", _profile.platformName,
+                                                    ErhaiVersionLabel(_profile.platformVersion, _profile.platformCommit)]];
+    NSProcessInfo *info = NSProcessInfo.processInfo;
+    [versions addObject:[@"macOS " stringByAppendingString:info.operatingSystemVersionString]];
+    [versions addObject:[NSString stringWithFormat:@"%@, %@ GB", _metrics.machineName, ErhaiMemoryGB(info.physicalMemory)]];
+    return [NSString stringWithFormat:@"%@\n\n%@\n%@, %.0f s after the start", L(@"report.head"),
+            [versions componentsJoinedByString:@"\n"], [NSDate date], info.systemUptime];
+}
+
+// Writes the report to the desktop and opens it there, for the user to read before it goes anywhere.
+- (void)collectReport:(id)sender {
+    (void)sender;
+    if (self.popover.shown) [self.popover performClose:nil];
+    NSAlert *alert = [[NSAlert alloc] init];
+    alert.alertStyle = NSAlertStyleInformational;
+    alert.messageText = L(@"report.title");
+    alert.informativeText = L(@"report.body");
+    [alert addButtonWithTitle:L(@"report.button")];
+    [alert addButtonWithTitle:L(@"switch.cancelButton")];
+    [NSApp activateIgnoringOtherApps:YES];
+    if ([alert runModal] != NSAlertFirstButtonReturn) return;
+
+    _reportMenuItem.enabled = NO;
+    _reportMenuItem.title = L(@"report.collecting");
+    NSString *head = [self reportHead];
+    ErhaiReport *report = [[ErhaiReport alloc] initWithSpec:_profile.report names:[ErhaiReport namesOfThisMac]];
+    NSURL *desktop = [NSFileManager.defaultManager URLsForDirectory:NSDesktopDirectory inDomains:NSUserDomainMask].firstObject;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSError *error = nil;
+        NSURL *file = [report collectInto:desktop head:head error:&error];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self->_reportMenuItem.enabled = YES;
+            self->_reportMenuItem.title = L(@"menu.report");
+            if (file) [[NSWorkspace sharedWorkspace] openURL:file];
+            else [self showAlert:L(@"report.errorTitle") text:error.localizedDescription];
+        });
+    });
 }
 
 - (void)showAbout:(id)sender {

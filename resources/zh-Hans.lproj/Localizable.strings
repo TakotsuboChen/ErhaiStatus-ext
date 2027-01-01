@@ -177,3 +177,11 @@
 "login.errorTitle" = "无法更改登录时打开";
 "about.profile.device" = "设备配置：%@";
 "about.profile.generic" = "设备配置：通用 Mac 默认配置";
+
+"menu.report" = "收集问题报告…";
+"report.collecting" = "正在收集问题报告…";
+"report.title" = "收集一份问题报告？";
+"report.body" = "收集好以后会打开一个文本文件，最长两分钟，文件留在桌面上。里面有各个版本、这台设备的读数、设备驱动最近一小时的日志，以及设备自带程序和图形驱动最近一天的崩溃记录。你的名字、电脑名和硬件地址会被涂掉。不会发送任何内容：看过以后，再把它附到 issue 里。";
+"report.button" = "收集";
+"report.errorTitle" = "无法收集问题报告";
+"report.head" = "这份报告没有发送给任何人。附到 issue 之前，请先看一遍。";

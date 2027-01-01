@@ -1,15 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: BSD-2-Clause-Patent
-# Runs every test: the formatting and version tests, the localization check, and the release notes and popover tests in
-# English and in Chinese against the example profile. SDK is a macOS SDK and CC its clang, as for build.py; OUT holds what the tests
-# build (default build/tests).
+# Runs every test: the formatting, version and redaction tests, the localization check, and the release notes, report and popover
+# tests in English and in Chinese against the example profile. SDK is a macOS SDK and CC its clang, as for build.py; OUT holds what
+# the tests build (default build/tests).
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 out=${OUT:-$root/build/tests}
 mkdir -p "$out"
 c=("$CC" -isysroot "$SDK" -mmacosx-version-min=14.0 -Wall -Wextra -Werror -I"$root/src")
 
-for test in format_test version_test; do
+for test in format_test version_test redact_test; do
     "${c[@]}" -std=c11 -fsanitize=address,undefined -fno-sanitize-recover=all "$root/tests/$test.c" -o "$out/$test"
     "$out/$test"
 done
@@ -18,12 +18,14 @@ python3 "$root/tests/localization_test.py"
 
 "${c[@]}" -fobjc-arc "$root/tests/notes_test.m" "$root"/src/{UpdateChecker,Profile,Registry}.m \
     -framework AppKit -framework WebKit -framework IOKit -o "$out/notes_test"
+"${c[@]}" -fobjc-arc "$root/tests/report_test.m" "$root"/src/{Report,Profile,Registry}.m \
+    -framework Foundation -framework IOKit -framework SystemConfiguration -o "$out/report_test"
 "${c[@]}" -fobjc-arc "$root/tests/popover_test.m" "$root"/src/{StatusPopoverView,Controls,Prefs,Profile,Registry,Sensors,SystemMetrics}.m \
     -framework AppKit -framework Foundation -framework CoreGraphics -framework QuartzCore -framework IOKit \
     -framework ApplicationServices -framework SystemConfiguration -o "$out/popover_test"
 cp -R "$root"/resources/*.lproj "$out/"
 for language in en zh-Hans zh-Hant; do
-    for test in notes_test popover_test; do
+    for test in notes_test report_test popover_test; do
         "$out/$test" -AppleLanguages "($language)" -ProfilePath "$root/docs/examples/onepluspad-2pro.json5"
         echo "$test ($language): passed"
     done

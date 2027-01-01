@@ -282,6 +282,34 @@ static ErhaiUpdateSpec *updateSpec(NSDictionary *u) {
 @implementation ErhaiBootSwitchSpec
 @end
 
+@interface ErhaiReportSpec ()
+@property (nonatomic, copy) NSArray<NSString *> *drivers, *programs, *sysctls;
+@property (nonatomic, copy) NSDictionary<NSString *, NSArray<NSString *> *> *properties;
+@end
+
+@implementation ErhaiReportSpec
+@end
+
+static NSArray<NSString *> *stringValues(id v) {
+    NSMutableArray *strings = [NSMutableArray array];
+    for (id item in [v isKindOfClass:[NSArray class]] ? v : @[]) if (stringValue(item)) [strings addObject:item];
+    return strings;
+}
+
+static ErhaiReportSpec *reportSpec(NSDictionary *r) {
+    if (![r isKindOfClass:[NSDictionary class]]) return nil;
+    warnUnknown(r, @[@"drivers", @"programs", @"sysctls", @"properties"], @"report");
+    ErhaiReportSpec *spec = [[ErhaiReportSpec alloc] init];
+    spec.drivers = stringValues(r[@"drivers"]);
+    spec.programs = stringValues(r[@"programs"]);
+    spec.sysctls = stringValues(r[@"sysctls"]);
+    NSMutableDictionary *properties = [NSMutableDictionary dictionary];
+    NSDictionary *classes = r[@"properties"];
+    for (id cls in [classes isKindOfClass:[NSDictionary class]] ? classes : @{}) properties[cls] = stringValues(classes[cls]);
+    spec.properties = properties;
+    return spec;
+}
+
 @implementation ErhaiProfile {
     NSDictionary<NSString *, ErhaiSource *> *_sources;
 }
@@ -317,7 +345,7 @@ static NSArray<NSString *> *profileCandidates(void) {
     self = [super init];
     if (!self) return nil;
     _path = [path copy];
-    warnUnknown(root, @[@"schema", @"device", @"platform", @"hardware", @"controls", @"boot_switch",
+    warnUnknown(root, @[@"schema", @"device", @"platform", @"hardware", @"controls", @"boot_switch", @"report",
                         @"default_prefs"], @"the profile");
 
     NSDictionary *device = [root[@"device"] isKindOfClass:[NSDictionary class]] ? root[@"device"] : @{};
@@ -444,6 +472,7 @@ static NSArray<NSString *> *profileCandidates(void) {
         }
     }
 
+    _report = reportSpec(root[@"report"]);
     _defaultPrefs = [root[@"default_prefs"] isKindOfClass:[NSDictionary class]] ? [root[@"default_prefs"] copy] : @{};
     return self;
 }

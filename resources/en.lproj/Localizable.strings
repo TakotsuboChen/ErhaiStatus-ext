@@ -177,3 +177,11 @@
 "login.errorTitle" = "Unable to Change Open at Login";
 "about.profile.device" = "Device profile: %@";
 "about.profile.generic" = "Device profile: generic Mac defaults";
+
+"menu.report" = "Collect Problem Report…";
+"report.collecting" = "Collecting Problem Report…";
+"report.title" = "Collect a problem report?";
+"report.body" = "A text file opens when it is ready, in up to two minutes, and stays on the desktop. It holds the versions, readings of this device, what its drivers logged in the last hour, and the crashes of its own programs and graphics driver in the last day. Your name, the computer's and hardware addresses are struck out. Nothing is sent: read the file, then attach it to an issue.";
+"report.button" = "Collect";
+"report.errorTitle" = "Unable to Collect a Problem Report";
+"report.head" = "Nothing of this was sent. Please read it before you attach it to an issue.";

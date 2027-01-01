@@ -177,3 +177,11 @@
 "login.errorTitle" = "無法更改登入時開啟設定";
 "about.profile.device" = "裝置設定：%@";
 "about.profile.generic" = "裝置設定：通用 Mac 預設設定";
+
+"menu.report" = "收集問題報告…";
+"report.collecting" = "正在收集問題報告…";
+"report.title" = "收集一份問題報告？";
+"report.body" = "收集好之後會打開一個文字檔，最長兩分鐘，檔案留在桌面上。裡面有各個版本、這台裝置的讀數、裝置驅動程式最近一小時的記錄，以及裝置自帶程式和圖形驅動程式最近一天的當機記錄。你的名字、電腦名稱和硬體位址會被塗掉。不會傳送任何內容：看過之後，再把它附到 issue 裡。";
+"report.button" = "收集";
+"report.errorTitle" = "無法收集問題報告";
+"report.head" = "這份報告沒有傳送給任何人。附到 issue 之前，請先看一遍。";

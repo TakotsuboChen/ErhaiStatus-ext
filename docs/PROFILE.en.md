@@ -29,6 +29,7 @@ The file is JSON5: it may have comments, unquoted keys and trailing commas. The 
 | `hardware` | Sources of readings. |
 | `controls` | The device's own quick controls. |
 | `boot_switch` | Restarting into other operating systems. |
+| `report` | What a problem report collects. |
 | `default_prefs` | Default settings on this device. |
 
 Everything except `schema` is optional. Unknown keys are ignored and written to the system log (subsystem `org.erhai.status`, category `profile`); `log stream --predicate 'subsystem == "org.erhai.status"'` shows them.
@@ -163,6 +164,19 @@ With `update`, the release notes window has an Update button while there is a ne
 | `package` | The directory the command downloads into. Its file `bytes` holds how many bytes there are to download; the sizes of the directory's files add up to what is already there. |
 | `mirrors` | Optional: the argument that lets the command use third-party mirrors. With it, the confirmation has that option, off by default. |
 | `text` | Optional: more to say in the confirmation, by language if needed. |
+
+## report
+
+With it, the More menu has Collect Problem Report: it writes a text file to the desktop and opens it, for the user to read and then attach to an issue; the app does not send it. Besides the versions, the report holds only what is listed here by name:
+
+| Key | Description |
+|---|---|
+| `drivers` | Beginnings of kernel extensions' names, an array. What they logged in the last hour is taken. |
+| `programs` | Beginnings of names of programs or libraries, an array. A crash of the last day is taken when the program that crashed or a library on the faulting thread's stack is among them, and of it only the program's name, the exception and the positions on the stack. |
+| `sysctls` | Sysctls whose value is text, an array. |
+| `properties` | An object from IOKit classes to arrays of property names, read from the class's first service. |
+
+Before the file is written, the user's short and full name, the computer's name, the serial number, hardware addresses and paths after `/Users/` and `/Volumes/` are struck out. Anything else a driver logs, such as the name of a Wi-Fi network, is not recognized; a driver should not log it to begin with.
 
 ## default_prefs
 
