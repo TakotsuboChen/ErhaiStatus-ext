@@ -8,7 +8,8 @@
 #import <sys/sysctl.h>
 
 static NSString *const kRestoreKey = @"ErhaiRestoreAutoBrightness";
-static NSString *const kAutoBrightnessKey = @"DisplayBrightnessAuto";
+static NSString *const kAutoBrightnessKey = @"CBAutoBrightnessEnabled";
+static NSString *const kAutoBrightnessMirrorKey = @"DisplayBrightnessAuto";
 static NSString *const kCoreBrightnessPath =
     @"/System/Library/PrivateFrameworks/CoreBrightness.framework/CoreBrightness";
 static const NSTimeInterval kWakeRestoreDelay = 2.5;
@@ -141,6 +142,15 @@ static BOOL ErhaiHasVbusSleepBootArg(void) {
             return (NSNumber *)val;
         }
     }
+    if ([_client respondsToSelector:_copyDisplaySel]) {
+        id val = (__bridge_transfer id)((ErhaiCopyDisplayPropFn)objc_msgSend)(
+            _client, _copyDisplaySel, kAutoBrightnessMirrorKey, candidates[0]);
+        if ([val isKindOfClass:NSNumber.class]) {
+            if (outDisplayID) *outDisplayID = candidates[0];
+            if (outGlobal) *outGlobal = NO;
+            return (NSNumber *)val;
+        }
+    }
     return nil;
 }
 
@@ -200,7 +210,7 @@ static BOOL ErhaiHasVbusSleepBootArg(void) {
     if (ok) {
         _pendingRestore = YES;
         _savedDisplayID = displayID;
-        os_log(_log, "sleep: paused auto-brightness (display=%llu global=%{public}d)", displayID, usedGlobal);
+        os_log(_log, "sleep: paused CBAutoBrightnessEnabled (display=%llu global=%{public}d was=%{public}@)", displayID, usedGlobal, cur);
     } else {
         [defaults removeObjectForKey:kRestoreKey];
         [defaults synchronize];
