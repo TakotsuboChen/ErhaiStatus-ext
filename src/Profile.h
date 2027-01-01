@@ -39,6 +39,12 @@ typedef NS_ENUM(NSInteger, ErhaiNetLinkKind) {
 @property (nonatomic, readonly, copy) NSArray<NSNumber *> *levels;
 @end
 
+// A page of the platform elsewhere than on GitHub.
+@interface ErhaiLink : NSObject
+@property (nonatomic, readonly, copy) NSString *label;
+@property (nonatomic, readonly, copy) NSURL *url;
+@end
+
 // How the platform's update is downloaded.
 @interface ErhaiUpdateSpec : NSObject
 // Run as root with the version, and with mirrorsArgument where the user allows others' mirrors of GitHub.
@@ -100,6 +106,7 @@ extern NSString *const kErhaiSlotBrightness;
 @property (nonatomic, readonly, copy, nullable) NSString *platformName;
 @property (nonatomic, readonly, copy, nullable) NSString *platformAuthor;
 @property (nonatomic, readonly, copy, nullable) NSURL *platformURL;
+@property (nonatomic, readonly, copy) NSArray<ErhaiLink *> *platformLinks;
 // The installed release, from VERSION in the platform's directory: the version, then key=value lines such as commit=.
 @property (nonatomic, readonly, copy, nullable) NSString *platformVersion;
 @property (nonatomic, readonly, copy, nullable) NSString *platformCommit;

@@ -234,6 +234,14 @@ typedef NS_ENUM(uint8_t, ErhaiSourceKind) {
 
 @end
 
+@interface ErhaiLink ()
+@property (nonatomic, copy) NSString *label;
+@property (nonatomic, copy) NSURL *url;
+@end
+
+@implementation ErhaiLink
+@end
+
 @interface ErhaiUpdateSpec ()
 @property (nonatomic, copy) NSString *command, *package;
 @property (nonatomic, copy, nullable) NSString *mirrorsArgument, *text;
@@ -317,7 +325,7 @@ static NSArray<NSString *> *profileCandidates(void) {
     _deviceSymbol = stringValue(device[@"symbol"]);
 
     NSDictionary *platform = [root[@"platform"] isKindOfClass:[NSDictionary class]] ? root[@"platform"] : @{};
-    warnUnknown(platform, @[@"github", @"directory", @"upgrade", @"manages_app"], @"platform");
+    warnUnknown(platform, @[@"github", @"directory", @"upgrade", @"links", @"manages_app"], @"platform");
     NSArray<NSString *> *repository = [stringValue(platform[@"github"]) componentsSeparatedByString:@"/"];
     if (repository.count == 2) {
         _platformGithub = platform[@"github"];
@@ -327,6 +335,16 @@ static NSArray<NSString *> *profileCandidates(void) {
         NSString *upgrade = stringValue(ErhaiLocalized(platform[@"upgrade"]));
         if (upgrade) _upgradeURL = [NSURL URLWithString:[NSString stringWithFormat:@"%@/blob/main/%@", _platformURL, upgrade]];
     }
+    NSMutableArray<ErhaiLink *> *links = [NSMutableArray array];
+    for (NSDictionary *l in [platform[@"links"] isKindOfClass:[NSArray class]] ? platform[@"links"] : @[]) {
+        if (![l isKindOfClass:[NSDictionary class]]) continue;
+        warnUnknown(l, @[@"label", @"url"], @"a link");
+        ErhaiLink *link = [[ErhaiLink alloc] init];
+        link.label = stringValue(ErhaiLocalized(l[@"label"]));
+        link.url = [NSURL URLWithString:stringValue(l[@"url"]) ?: @""];
+        if (link.label && [link.url.scheme isEqualToString:@"https"]) [links addObject:link];
+    }
+    _platformLinks = [links copy];
     NSString *directory = stringValue(platform[@"directory"]);
     if (directory) {
         [self readVersion:[directory stringByAppendingPathComponent:@"VERSION"]];

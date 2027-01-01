@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// GitHub Releases update checker and Markdown release notes NSPanel.
+// GitHub Releases update checker and release notes panel. GitHub renders the notes, a web view without scripts shows them.
 // Uses an ephemeral NSURLSession with fixed, non-identifying headers and no cookies or disk cache.
 #import "UpdateChecker.h"
 #import "ErhaiVersion.h"
 #import "StatusFormat.h"
+#import <WebKit/WebKit.h>
 
 static const NSTimeInterval kAutoCheckIntervalSec = 86400.0;
 
@@ -22,117 +23,43 @@ static NSString *stripLeadingV(NSString *tag) {
     return tag;
 }
 
-static NSAttributedString *renderMarkdownDocument(NSString *markdown) {
-    NSMutableAttributedString *doc = [[NSMutableAttributedString alloc] init];
-    NSFont *bodyFont = [NSFont systemFontOfSize:13.0];
-    NSFont *h2Font = [NSFont boldSystemFontOfSize:16.0];
-    NSFont *h3Font = [NSFont boldSystemFontOfSize:14.0];
-    NSColor *textColor = [NSColor labelColor];
-
-    NSAttributedStringMarkdownParsingOptions *opts = [[NSAttributedStringMarkdownParsingOptions alloc] init];
-    opts.interpretedSyntax = NSAttributedStringMarkdownInterpretedSyntaxInlineOnlyPreservingWhitespace;
-    opts.failurePolicy = NSAttributedStringMarkdownParsingFailureReturnPartiallyParsedIfPossible;
-
-    NSArray<NSString *> *lines = [markdown componentsSeparatedByString:@"\n"];
-    for (NSUInteger i = 0; i < lines.count; ++i) {
-        NSString *line = lines[i];
-        if ([line hasSuffix:@"\r"]) {
-            line = [line substringToIndex:line.length - 1];
-        }
-        NSFont *lineFont = bodyFont;
-        NSString *content = line;
-        CGFloat spaceBefore = 0.0;
-        CGFloat spaceAfter = 3.0;
-        CGFloat headIndent = 0.0;
-
-        if ([line hasPrefix:@"### "]) {
-            lineFont = h3Font;
-            content = [line substringFromIndex:4];
-            spaceBefore = doc.length > 0 ? 10.0 : 0.0;
-            spaceAfter = 4.0;
-        } else if ([line hasPrefix:@"## "]) {
-            lineFont = h2Font;
-            content = [line substringFromIndex:3];
-            spaceBefore = doc.length > 0 ? 14.0 : 0.0;
-            spaceAfter = 6.0;
-        } else if ([line hasPrefix:@"# "]) {
-            lineFont = h2Font;
-            content = [line substringFromIndex:2];
-            spaceBefore = doc.length > 0 ? 14.0 : 0.0;
-            spaceAfter = 6.0;
-        } else if ([line hasPrefix:@"- "] || [line hasPrefix:@"* "]) {
-            content = [@"• " stringByAppendingString:[line substringFromIndex:2]];
-            headIndent = 14.0;
-        } else if ([line hasPrefix:@"  - "] || [line hasPrefix:@"  * "]) {
-            content = [@"  ◦ " stringByAppendingString:[line substringFromIndex:4]];
-            headIndent = 24.0;
-        } else if ([line hasPrefix:@"|"]) {
-            // The row under a table's head only aligns the columns.
-            NSCharacterSet *rule = [NSCharacterSet characterSetWithCharactersInString:@"|-: "];
-            if ([line stringByTrimmingCharactersInSet:rule].length == 0) continue;
-            NSMutableArray<NSString *> *cells = [NSMutableArray array];
-            for (NSString *cell in [line componentsSeparatedByString:@"|"]) {
-                NSString *text = [cell stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
-                if (text.length) [cells addObject:text];
-            }
-            content = [cells componentsJoinedByString:@"   "];
-        }
-
-        NSError *err = nil;
-        NSAttributedString *parsed = [[NSAttributedString alloc] initWithMarkdownString:content
-                                                                                options:opts
-                                                                                baseURL:nil
-                                                                                  error:&err];
-        NSMutableAttributedString *styled = parsed
-            ? [[NSMutableAttributedString alloc] initWithAttributedString:parsed]
-            : [[NSMutableAttributedString alloc] initWithString:content];
-
-        NSRange fullRange = NSMakeRange(0, styled.length);
-        NSMutableParagraphStyle *ps = [[NSMutableParagraphStyle alloc] init];
-        ps.paragraphSpacingBefore = spaceBefore;
-        ps.paragraphSpacing = spaceAfter;
-        ps.headIndent = headIndent;
-        ps.lineHeightMultiple = 1.15;
-
-        [styled addAttribute:NSForegroundColorAttributeName value:textColor range:fullRange];
-        [styled addAttribute:NSParagraphStyleAttributeName value:ps range:fullRange];
-
-        [styled enumerateAttribute:NSFontAttributeName
-                           inRange:fullRange
-                           options:0
-                        usingBlock:^(id val, NSRange r, BOOL *stop) {
-            (void)stop;
-            NSFont *existing = [val isKindOfClass:[NSFont class]] ? (NSFont *)val : nil;
-            NSFontTraitMask traits = existing ? [[NSFontManager sharedFontManager] traitsOfFont:existing] : 0;
-            NSFont *target = lineFont;
-            if (existing && (existing.fontDescriptor.symbolicTraits & NSFontDescriptorTraitMonoSpace)) {
-                target = [NSFont monospacedSystemFontOfSize:lineFont.pointSize - 0.5 weight:NSFontWeightRegular];
-            } else {
-                if (traits & NSBoldFontMask) {
-                    target = [[NSFontManager sharedFontManager] convertFont:target toHaveTrait:NSBoldFontMask];
-                }
-                if (traits & NSItalicFontMask) {
-                    target = [[NSFontManager sharedFontManager] convertFont:target toHaveTrait:NSItalicFontMask];
-                }
-            }
-            [styled addAttribute:NSFontAttributeName value:target range:r];
-        }];
-
-        [doc appendAttributedString:styled];
-        if (i + 1 < lines.count) {
-            [doc appendAttributedString:[[NSAttributedString alloc] initWithString:@"\n"
-                                                                        attributes:@{NSFontAttributeName: bodyFont}]];
-        }
-    }
-    return doc;
+static NSString *escaped(NSString *text) {
+    return CFBridgingRelease(CFXMLCreateStringByEscapingEntities(NULL, (__bridge CFStringRef)text, NULL));
 }
+
+// Notes that have a Chinese and an English part, each under its heading: the one for the app's language.
+static NSString *inAppLanguage(NSString *html) {
+    NSRange zh = [html rangeOfString:@"<h2>中文</h2>"], en = [html rangeOfString:@"<h2>English</h2>"];
+    if (zh.location == NSNotFound || en.location == NSNotFound || en.location < zh.location) return html;
+    return [NSBundle.mainBundle.preferredLocalizations.firstObject hasPrefix:@"zh"]
+        ? [html substringWithRange:NSMakeRange(NSMaxRange(zh), en.location - NSMaxRange(zh))]
+        : [html substringFromIndex:NSMaxRange(en)];
+}
+
+static NSString *const kPageStyle =
+    @":root{color-scheme:light dark}"
+     "body{font:13px/1.6 -apple-system;margin:0;padding:16px 20px 20px;color:-apple-system-label;"
+     "background:-apple-system-text-background;overflow-wrap:break-word}"
+     "header{padding-bottom:12px;border-bottom:1px solid -apple-system-separator;color:-apple-system-secondary-label}"
+     "header b{display:block;font-size:15px;color:-apple-system-label}"
+     "h2{font-size:17px;margin:20px 0 8px}h3{font-size:14px;margin:18px 0 6px}"
+     "p{margin:8px 0}ul,ol{margin:8px 0;padding-left:20px}li{margin:4px 0}"
+     "a{color:-apple-system-blue;text-decoration:none}a:hover{text-decoration:underline}"
+     "code{font:12px ui-monospace;background:-apple-system-quaternary-label;border-radius:4px;padding:1px 4px}"
+     "pre{overflow-x:auto}hr{border:0;border-top:1px solid -apple-system-separator;margin:20px 0}"
+     "table{border-collapse:collapse;margin:10px 0;max-width:100%}"
+     "th,td{padding:5px 12px;border:1px solid -apple-system-separator}th{font-weight:600}"
+     "img{max-width:100%;height:auto;border-radius:8px}";
 
 @implementation ErhaiReleaseEntry
 @end
 
+@interface ErhaiUpdateController () <WKNavigationDelegate, NSWindowDelegate>
+@end
+
 @implementation ErhaiUpdateController {
+    NSString *_repository;
     NSString *_currentVersion;
-    NSString *_title;
     NSURL *_upgradeURL;
     NSString *_releasesURL;
     NSString *_endpoint;
@@ -145,7 +72,7 @@ static NSAttributedString *renderMarkdownDocument(NSString *markdown) {
     BOOL _hasFetched;
 
     NSPanel *_panel;
-    NSTextView *_textView;
+    WKWebView *_webView;
     NSTextField *_hintLabel;
     NSProgressIndicator *_progressBar;
     NSButton *_updateButton;
@@ -153,13 +80,12 @@ static NSAttributedString *renderMarkdownDocument(NSString *markdown) {
 
 - (instancetype)initWithRepository:(NSString *)repository
                     currentVersion:(NSString *)currentVersion
-                             title:(NSString *)title
                               hint:(NSString *)hint
                         upgradeURL:(NSURL *)upgradeURL {
     self = [super init];
     if (!self) return nil;
+    _repository = [repository copy];
     _currentVersion = [currentVersion copy];
-    _title = [title copy];
     _hint = [hint copy];
     _upgradeURL = [upgradeURL copy];
     _releasesURL = [NSString stringWithFormat:@"https://github.com/%@/releases", repository];
@@ -175,7 +101,7 @@ static NSAttributedString *renderMarkdownDocument(NSString *markdown) {
     cfg.URLCredentialStorage = nil;
     cfg.requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData;
     cfg.HTTPAdditionalHeaders = @{
-        @"Accept": @"application/vnd.github+json",
+        @"Accept": @"application/vnd.github.html+json",
         @"User-Agent": NSProcessInfo.processInfo.processName,
         @"Accept-Language": @"en",
     };
@@ -254,7 +180,7 @@ static NSAttributedString *renderMarkdownDocument(NSString *markdown) {
         entry.tagName = tag;
         entry.displayVersion = stripLeadingV(tag);
         entry.name = [dict[@"name"] isKindOfClass:[NSString class]] ? dict[@"name"] : tag;
-        entry.body = [dict[@"body"] isKindOfClass:[NSString class]] ? dict[@"body"] : @"";
+        entry.body = [dict[@"body_html"] isKindOfClass:[NSString class]] ? dict[@"body_html"] : @"";
         entry.htmlURL = [dict[@"html_url"] isKindOfClass:[NSString class]] ? dict[@"html_url"] : _releasesURL;
 
         bool ok = false;
@@ -286,44 +212,29 @@ static NSAttributedString *renderMarkdownDocument(NSString *markdown) {
 
 - (void)ensurePanel {
     if (_panel) return;
-    NSRect frame = NSMakeRect(0, 0, 560, 480);
+    NSRect frame = NSMakeRect(0, 0, 680, 620);
     _panel = [[NSPanel alloc] initWithContentRect:frame
                                         styleMask:(NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
                                                    NSWindowStyleMaskResizable)
                                           backing:NSBackingStoreBuffered
                                             defer:NO];
-    _panel.title = [NSString stringWithFormat:L(@"changelog.title"), _title];
+    _panel.title = [NSString stringWithFormat:L(@"changelog.title"), _repository.lastPathComponent];
     _panel.minSize = NSMakeSize(420, 320);
     _panel.releasedWhenClosed = NO;
+    _panel.delegate = self;
     _panel.hidesOnDeactivate = NO;   // it shows the download, which starts with a dialog of another application
 
     NSView *root = _panel.contentView;
     const CGFloat footerH = 68.0;
 
-    NSScrollView *scroll = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, footerH, frame.size.width,
-                                                                          frame.size.height - footerH)];
-    scroll.hasVerticalScroller = YES;
-    scroll.autohidesScrollers = YES;
-    scroll.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    scroll.drawsBackground = YES;
-    scroll.backgroundColor = [NSColor textBackgroundColor];
-
-    _textView = [[NSTextView alloc] initWithFrame:NSMakeRect(0, 0, scroll.contentSize.width,
-                                                             scroll.contentSize.height)];
-    _textView.editable = NO;
-    _textView.selectable = YES;
-    _textView.drawsBackground = YES;
-    _textView.backgroundColor = [NSColor textBackgroundColor];
-    _textView.textContainerInset = NSMakeSize(16.0, 14.0);
-    _textView.minSize = NSMakeSize(0.0, scroll.contentSize.height);
-    _textView.maxSize = NSMakeSize(FLT_MAX, FLT_MAX);
-    _textView.verticallyResizable = YES;
-    _textView.horizontallyResizable = NO;
-    _textView.autoresizingMask = NSViewWidthSizable;
-    _textView.textContainer.containerSize = NSMakeSize(scroll.contentSize.width - 32.0, FLT_MAX);
-    _textView.textContainer.widthTracksTextView = YES;
-    scroll.documentView = _textView;
-    [root addSubview:scroll];
+    WKWebViewConfiguration *configuration = [[WKWebViewConfiguration alloc] init];
+    configuration.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
+    configuration.defaultWebpagePreferences.allowsContentJavaScript = NO;
+    _webView = [[WKWebView alloc] initWithFrame:NSMakeRect(0, footerH, frame.size.width, frame.size.height - footerH)
+                                  configuration:configuration];
+    _webView.navigationDelegate = self;
+    _webView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    [root addSubview:_webView];
 
     NSBox *sep = [[NSBox alloc] initWithFrame:NSMakeRect(0, footerH - 1.0, frame.size.width, 1.0)];
     sep.boxType = NSBoxSeparator;
@@ -401,33 +312,55 @@ static NSAttributedString *renderMarkdownDocument(NSString *markdown) {
     _updateButton.enabled = _progress == nil;
 }
 
-- (void)refreshPanelText {
-    if (!_textView) return;
-    [self refreshFooter];
-    NSString *markdown = nil;
-    if (_state == ErhaiUpdateStateChecking && !_hasFetched) {
-        markdown = L(@"changelog.loading");
-    } else if (_newerReleases.count > 0) {
-        NSMutableString *buf = [NSMutableString string];
-        for (NSUInteger i = 0; i < _newerReleases.count; ++i) {
-            ErhaiReleaseEntry *r = _newerReleases[i];
-            if (i > 0) [buf appendString:@"\n\n"];
-            [buf appendFormat:@"## %@\n\n%@", r.name.length > 0 ? r.name : r.tagName,
-             r.body.length > 0 ? r.body : L(@"changelog.emptyBody")];
-        }
-        markdown = buf;
-    } else if (_currentRelease) {
-        markdown = [NSString stringWithFormat:@"## %@\n\n%@",
-                    _currentRelease.name.length > 0 ? _currentRelease.name : _currentRelease.tagName,
-                    _currentRelease.body.length > 0 ? _currentRelease.body : L(@"changelog.emptyBody")];
-    } else if (_state == ErhaiUpdateStateFailed) {
-        markdown = L(@"changelog.fetchFailed");
-    } else {
-        markdown = [NSString stringWithFormat:L(@"changelog.notFoundForVersion"), _currentVersion];
+- (NSString *)notes {
+    if (_state == ErhaiUpdateStateChecking && !_hasFetched) return [NSString stringWithFormat:@"<p>%@</p>", L(@"changelog.loading")];
+    NSArray<ErhaiReleaseEntry *> *releases = _newerReleases.count ? _newerReleases : _currentRelease ? @[_currentRelease] : @[];
+    NSMutableString *notes = [NSMutableString string];
+    for (ErhaiReleaseEntry *r in releases) {
+        [notes appendFormat:@"<h2>%@</h2>", escaped(r.name.length ? r.name : r.tagName)];
+        if (r.body.length) [notes appendString:inAppLanguage(r.body)];
+        else [notes appendFormat:@"<p>%@</p>", L(@"changelog.emptyBody")];
     }
+    if (notes.length) return notes;
+    return [NSString stringWithFormat:@"<p>%@</p>", _state == ErhaiUpdateStateFailed ? L(@"changelog.fetchFailed")
+                                                    : [NSString stringWithFormat:L(@"changelog.notFoundForVersion"), escaped(_currentVersion)]];
+}
 
-    [_textView.textStorage setAttributedString:renderMarkdownDocument(markdown)];
-    [_textView scrollToBeginningOfDocument:nil];
+// The project, its author, its page and the links its profile adds, then the notes.
+- (NSString *)page {
+    NSString *address = [@"github.com/" stringByAppendingString:_repository];
+    NSMutableString *about = [NSMutableString stringWithFormat:L(@"about.author"), escaped(_repository.stringByDeletingLastPathComponent)];
+    [about appendFormat:@" · <a href=\"https://%@\">%@</a>", escaped(address), escaped(address)];
+    for (ErhaiLink *link in self.links) {
+        [about appendFormat:@" · <a href=\"%@\">%@</a>", escaped(link.url.absoluteString), escaped(link.label)];
+    }
+    return [NSString stringWithFormat:@"<!doctype html><meta charset=utf-8><style>%@</style><header><b>%@</b>%@</header>%@",
+                                      kPageStyle, escaped(_repository.lastPathComponent), about, [self notes]];
+}
+
+- (void)refreshPanelText {
+    [self refreshFooter];
+    [_webView loadHTMLString:[self page] baseURL:nil];
+}
+
+// A link opens in the browser; the panel shows its own page only.
+- (void)webView:(WKWebView *)webView
+    decidePolicyForNavigationAction:(WKNavigationAction *)action
+                    decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
+    (void)webView;
+    BOOL own = [action.request.URL.scheme isEqualToString:@"about"];
+    if (!own && action.navigationType == WKNavigationTypeLinkActivated) [[NSWorkspace sharedWorkspace] openURL:action.request.URL];
+    decisionHandler(own ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
+}
+
+// The web view's processes go with it.
+- (void)windowWillClose:(NSNotification *)notification {
+    (void)notification;
+    _webView = nil;
+    _hintLabel = nil;
+    _progressBar = nil;
+    _updateButton = nil;
+    _panel = nil;
 }
 
 - (void)showChangelogPanel {

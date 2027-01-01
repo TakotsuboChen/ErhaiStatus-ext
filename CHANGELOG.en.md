@@ -9,7 +9,9 @@
 
 - Update in the release notes window now downloads the platform's new version on the desktop, shows the progress, and restarts to install it; before, it only restarted into the boot menu. `update` in device profiles is therefore an object now: the command that downloads, its directory and what to say.
 - When the installed version of the platform did not start and the previous one runs, the panel and the release notes window say so; `fallback` in device profiles names where to read it.
-- The release notes window stays when another application comes to the front, and tables in the notes are shown row by row, without the bars.
+- The release notes window shows tables, pictures and links as GitHub does, and of notes in Chinese and English only the part in the system's language. Its head names the project, the author, the project's page and the other pages the profile lists under `links`. It is larger and no longer hides when the app goes to the background.
+- The panel has a Temperature card: CPU, GPU, body and battery side by side. The Customize page can turn it off. They used to be in several places, some only in the expanded panel.
+- The example profile of the OnePlus Pad 2 Pro can restart into the boot menu.
 
 ## 1.2.1
 

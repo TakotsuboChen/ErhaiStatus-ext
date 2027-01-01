@@ -114,7 +114,6 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
     if (!_profile.managesApp && _toolVersion && info[@"ErhaiStatusRepository"]) {
         _toolUpdater = [[ErhaiUpdateController alloc] initWithRepository:info[@"ErhaiStatusRepository"]
                                                           currentVersion:_toolVersion
-                                                                   title:info[@"CFBundleName"]
                                                                     hint:L(@"changelog.toolHint")
                                                               upgradeURL:nil];
         _toolUpdater.onStateChange = ^{
@@ -124,9 +123,9 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
     if (_profile.platformGithub && _profile.platformVersion) {
         _platformUpdater = [[ErhaiUpdateController alloc] initWithRepository:_profile.platformGithub
                                                               currentVersion:_profile.platformVersion
-                                                                       title:_profile.platformName
                                                                         hint:L(@"changelog.platformHint")
                                                                   upgradeURL:_profile.upgradeURL];
+        _platformUpdater.links = _profile.platformLinks;
         _platformUpdater.onStateChange = ^{
             [weakSelf refreshUpdateState];
         };
@@ -784,7 +783,7 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
     if (self.popover.shown) [self.popover performClose:nil];
     NSAlert *alert = [[NSAlert alloc] init];
     alert.alertStyle = NSAlertStyleInformational;
-    alert.messageText = [NSString stringWithFormat:L(@"switch.confirmTitle"), target.label];
+    alert.messageText = ErhaiNamed(L(@"switch.confirmTitle"), target.label);
     alert.informativeText = L(@"switch.confirmBody");
     [alert addButtonWithTitle:L(@"switch.confirmButton")];
     [alert addButtonWithTitle:L(@"switch.cancelButton")];
@@ -910,6 +909,10 @@ static void *kAppearanceKVOContext = &kAppearanceKVOContext;
                                         : name) stringByAppendingString:@"\n"]);
         if (_profile.platformURL) {
             link([_profile.platformURL.host stringByAppendingString:_profile.platformURL.path], _profile.platformURL);
+        }
+        for (ErhaiLink *page in _profile.platformLinks) {
+            text(@" · ");
+            link(page.label, page.url);
         }
         if (_profile.platformURL && _profile.noticesURL) text(@" · ");
         if (_profile.noticesURL) link(L(@"about.noticesLink"), _profile.noticesURL);

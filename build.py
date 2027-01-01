@@ -26,7 +26,7 @@ LANGUAGES = ('en', 'zh-Hans', 'zh-Hant')
 SOURCES = ('Registry', 'Prefs', 'Profile', 'SystemMetrics', 'Controls', 'BootSwitch', 'UpdateChecker', 'UpdateDownload',
            'MenuBarRenderer', 'StatusPopoverView', 'main')
 FRAMEWORKS = ('AppKit', 'Foundation', 'CoreFoundation', 'CoreGraphics', 'QuartzCore', 'CoreServices',
-              'ApplicationServices', 'IOKit', 'ServiceManagement', 'SystemConfiguration')
+              'ApplicationServices', 'IOKit', 'ServiceManagement', 'SystemConfiguration', 'WebKit')
 
 
 def revision():
