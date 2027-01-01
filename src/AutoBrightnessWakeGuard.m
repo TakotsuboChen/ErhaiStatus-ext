@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 #import "AutoBrightnessWakeGuard.h"
 #import <CoreGraphics/CoreGraphics.h>
+#import <IOKit/IOKitLib.h>
 #import <dlfcn.h>
 #import <objc/message.h>
 #import <os/log.h>
@@ -32,11 +33,28 @@ static BOOL ErhaiBootArgsHaveToken(const char *bootArgs, const char *token) {
 }
 
 static BOOL ErhaiHasVbusSleepBootArg(void) {
-    char buf[1024] = {0};
+    char buf[2048] = {0};
     size_t len = sizeof(buf) - 1;
-    if (sysctlbyname("kern.bootargs", buf, &len, NULL, 0) != 0) return NO;
-    buf[sizeof(buf) - 1] = '\0';
-    return ErhaiBootArgsHaveToken(buf, "erhai-usb-vbus-sleep=1");
+    if (sysctlbyname("kern.bootargs", buf, &len, NULL, 0) == 0) {
+        buf[sizeof(buf) - 1] = '\0';
+        if (ErhaiBootArgsHaveToken(buf, "erhai-usb-vbus-sleep=1")) return YES;
+    }
+    io_registry_entry_t chosen = IORegistryEntryFromPath(kIOMainPortDefault, "IODeviceTree:/chosen");
+    if (!chosen) return NO;
+    CFTypeRef val = IORegistryEntryCreateCFProperty(chosen, CFSTR("erhai-boot-args"), kCFAllocatorDefault, 0);
+    IOObjectRelease(chosen);
+    if (!val) return NO;
+    id obj = CFBridgingRelease(val);
+    if ([obj isKindOfClass:NSData.class]) {
+        NSData *data = (NSData *)obj;
+        NSMutableData *nul = [data mutableCopy];
+        [nul appendBytes:"" length:1];
+        return ErhaiBootArgsHaveToken((const char *)nul.bytes, "erhai-usb-vbus-sleep=1");
+    }
+    if ([obj isKindOfClass:NSString.class]) {
+        return ErhaiBootArgsHaveToken(((NSString *)obj).UTF8String, "erhai-usb-vbus-sleep=1");
+    }
+    return NO;
 }
 
 @implementation ErhaiAutoBrightnessWakeGuard {
