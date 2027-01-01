@@ -179,6 +179,7 @@ Default settings on this device, over the app's built-in ones. What the user cha
 | `ShowPanelCompute` | boolean | yes | CPU and memory in the panel. |
 | `ShowPanelNetwork` | boolean | yes | Network in the panel. |
 | `ShowPanelPower` | boolean | yes | Power and thermal in the panel. |
+| `ShowPanelTemps` | boolean | yes | Temperatures in the panel. |
 | `ShowPanelBootSwitch` | boolean | yes | Restarting into other systems in the panel. |
 | `ExpandAllDetails` | boolean | no | The panel opens with every parameter shown. |
 | `ReverseMouseScroll` | boolean | no | Reversed scrolling for mice. |

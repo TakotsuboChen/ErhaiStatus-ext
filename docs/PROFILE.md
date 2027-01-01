@@ -179,6 +179,7 @@ App 启动时读一次配置，按下面的顺序取第一个能读到、`schema
 | `ShowPanelCompute` | 布尔 | 是 | 面板显示 CPU 与内存。 |
 | `ShowPanelNetwork` | 布尔 | 是 | 面板显示网络。 |
 | `ShowPanelPower` | 布尔 | 是 | 面板显示电源与温控。 |
+| `ShowPanelTemps` | 布尔 | 是 | 面板显示温度。 |
 | `ShowPanelBootSwitch` | 布尔 | 是 | 面板显示重启到其他系统。 |
 | `ExpandAllDetails` | 布尔 | 否 | 面板默认展开全部参数。 |
 | `ReverseMouseScroll` | 布尔 | 否 | 鼠标滚动反向。 |
