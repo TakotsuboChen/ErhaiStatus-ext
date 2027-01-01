@@ -87,8 +87,8 @@ Frequencies are in MHz, temperatures in °C, the speed limit and brightness in p
 | `gpu_irq` | true when non-zero | When true, the GPU row ends in `IRQ`. |
 | `gpu_temp` | °C | The Temperature card. Without it, the mean of the GPU sensors of an Apple silicon Mac. |
 | `skin_temp` | °C | Body in the Temperature card. |
-| `refresh_rate` | Hz | The main display's refresh rate, in place of the display mode's. |
-| `brightness` | % | The main display's brightness. |
+| `refresh_rate` | Hz | The Display row's refresh rate, in place of the display mode's. Used only while there is one display. |
+| `brightness` | % | The Display row's brightness. Used only while there is one display. |
 
 Three more keys are not sources:
 

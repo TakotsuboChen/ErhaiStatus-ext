@@ -105,7 +105,7 @@ typedef struct {
 
     unsigned displayCount;
     ErhaiDisplay displays[kErhaiMaxDisplays];   // the main display first
-    BOOL brightnessValid;                       // of the main display
+    BOOL brightnessValid;                       // of a lone display
     double brightnessPct;
 
     BOOL storageValid;

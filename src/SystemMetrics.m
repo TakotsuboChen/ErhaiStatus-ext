@@ -571,9 +571,12 @@ static BOOL readLimit(ErhaiSource *source, double *value, NSUInteger index) {
         if (!_displaysRead) [self readDisplays];
         out.displayCount = _displayCount;
         memcpy(out.displays, _displays, sizeof(out.displays));
-        double hz = 0;
-        if ([_refreshRate read:&hz] && hz > 0) out.displays[0].refreshHz = hz;
-        out.brightnessValid = [_brightness read:&out.brightnessPct];
+        // They are of the device's own screen, and nothing tells which of several that is.
+        if (_displayCount == 1) {
+            double hz = 0;
+            if ([_refreshRate read:&hz] && hz > 0) out.displays[0].refreshHz = hz;
+            out.brightnessValid = [_brightness read:&out.brightnessPct];
+        }
 
         struct statfs fs;
         if (statfs("/System/Volumes/Data", &fs) == 0 || statfs("/", &fs) == 0) {
